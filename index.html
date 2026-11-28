@@ -9,6 +9,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="タイムチェック">
 <title>施行タイムチェック</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
 <style>
   :root { --navy:#1a3a6e; --line:#d5dce8; --bg:#f3f6fb; --grn:#2e7d32; --red:#c62828; --org:#e65100; }
   * { box-sizing:border-box; }
@@ -104,6 +107,76 @@
   .alarmbar { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
   .alarmbar button { font-size:13px; padding:7px 10px; }
   @media (max-width:560px) { .pred, .split { grid-template-columns: 1fr; } .sum4 { grid-template-columns: 1fr 1fr; } }
+
+  /* ===== デザイン（キャッチー版） ===== */
+  :root { --navy:#1a3a6e; --blue:#2f6fd6; --sky:#e9f1ff; --line:#e3e8f2; --bg:#f4f7fc; --grn:#1f9d55; --red:#e0483e; --org:#f08c00; --ink:#22303f; }
+  body { font-family:"M PLUS Rounded 1c","Yu Gothic","Meiryo","Hiragino Maru Gothic ProN",sans-serif; color:var(--ink); background:linear-gradient(180deg,#eef3fb 0%,#f7f9fd 100%); background-attachment:fixed; }
+  header { background:linear-gradient(135deg,#16335f 0%,#2a5db0 100%); border-radius:0 0 22px 22px; padding:12px 14px 12px; box-shadow:0 6px 18px rgba(26,58,110,.25); }
+  header h1 { font-size:19px; font-weight:800; letter-spacing:.02em; }
+  header h1::before { content:"⏱"; margin-right:6px; }
+  .clock { background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.18); border-radius:16px; padding:8px 12px; backdrop-filter:blur(4px); }
+  .clock .now { font-size:34px; font-weight:800; }
+  .clock .nx b { font-size:19px; color:#ffe08a; }
+  nav { background:rgba(0,0,0,.18); padding:4px; border-radius:14px; gap:4px; }
+  nav button { border:none; border-radius:11px; color:#dbe6fb; font-weight:700; padding:8px 4px; transition:.15s; }
+  nav button.on { background:#fff; color:var(--navy); box-shadow:0 2px 6px rgba(0,0,0,.15); }
+  nav button[data-tab="today"]::before { content:"📋 "; } nav button[data-tab="hist"]::before { content:"📊 "; } nav button[data-tab="set"]::before { content:"⚙️ "; }
+  .card { border:none; border-radius:18px; box-shadow:0 2px 10px rgba(30,60,110,.08); padding:14px 16px; }
+  .card h2 { font-weight:800; font-size:16.5px; }
+  input, select, textarea { border:1.5px solid #d6deea; border-radius:12px; background:#fbfcfe; transition:.15s; }
+  input:focus, select:focus, textarea:focus { outline:none; border-color:var(--blue); box-shadow:0 0 0 3px rgba(47,111,214,.15); background:#fff; }
+  .btn { border-radius:999px; padding:11px 18px; box-shadow:0 2px 6px rgba(0,0,0,.08); transition:transform .08s, box-shadow .15s; }
+  .btn:active { transform:scale(.97); }
+  .b-main { background:linear-gradient(135deg,#1f4c93,#2f6fd6); }
+  .b-grn { background:linear-gradient(135deg,#17884a,#22b36a); }
+  .b-red { background:linear-gradient(135deg,#d43b33,#f0644f); }
+  .b-sub { background:#edf2fa; box-shadow:none; }
+  .b-org { background:#fff4e0; color:#c76b00; border:none; }
+  #btn-start::before { content:"▶ "; } #btn-wait::before { content:"⏸ "; } #btn-finish::before { content:"🏁 "; }
+
+  .pbox { border-radius:18px; padding:12px; }
+  .pbox .v { font-size:40px; font-weight:800; }
+  .pbox.over { background:linear-gradient(135deg,#fff0ee,#ffe3df); }
+  .pbox.ok { background:linear-gradient(135deg,#eafaf1,#d9f5e5); }
+  .split div { border:none; background:var(--bg); border-radius:14px; padding:8px; }
+  .split b { font-size:21px; font-weight:800; }
+  .warn { border-radius:12px; background:#fff3f1; border-color:#ffd0ca; }
+  .tip { border-radius:12px; background:#ebf9f1; border-color:#bfe9d0; }
+  .pausing { border-radius:14px; }
+
+  .phase { border:none; border-radius:18px; box-shadow:0 2px 10px rgba(30,60,110,.07); }
+  .ph-h { background:#fff; border-left:6px solid var(--blue); padding:10px 14px; flex-wrap:wrap; }
+  .ph-h b { font-weight:800; }
+  .ph-h.done { background:#f0fbf5; border-left-color:var(--grn); }
+  .ph-h.fixed { background:#f5f0ff; border-left-color:#7c5cd6; }
+  .pg { flex-basis:100%; height:6px; background:#e8eef7; border-radius:99px; margin-top:6px; overflow:hidden; }
+  .pg i { display:block; height:100%; background:linear-gradient(90deg,#2f6fd6,#22b36a); border-radius:99px; transition:width .3s; }
+  .task { padding:10px 14px; transition:background .15s; }
+  .task:active { background:#f2f6fc; }
+  .task .cb { border-radius:50%; width:30px; height:30px; border:2.5px solid #c3cee0; transition:.15s; }
+  .task.on { background:#f6fcf8; }
+  .task.on .cb { background:var(--grn); border-color:var(--grn); animation:pop .25s ease; box-shadow:0 2px 6px rgba(31,157,85,.35); }
+  @keyframes pop { 0% { transform:scale(.6); } 70% { transform:scale(1.15); } 100% { transform:scale(1); } }
+
+  table { border-radius:12px; overflow:hidden; }
+  th { background:#1f4c93; }
+  .sum4 div, .rv-head div { border-radius:14px; background:linear-gradient(135deg,#f4f8ff,#eaf1fd); }
+  .sum4 b, .rv-head b { font-weight:800; }
+  .rv-msg { border-radius:14px; }
+  .chip { border-radius:999px; transition:.12s; }
+  .chip.on { background:linear-gradient(135deg,#1f4c93,#2f6fd6); }
+  .modal .box { border-radius:20px; box-shadow:0 10px 30px rgba(0,0,0,.25); }
+  #toast div { border-radius:16px; }
+
+  @media (max-width:560px) {
+    header h1 span { display:none; }
+    .clock .now { font-size:30px; } .clock .nx { font-size:12px; } .clock .nx b { font-size:16px; }
+    nav button { font-size:13px; }
+    .pred { grid-template-columns: 1fr 1fr; } .pbox .v { font-size:30px; } .pbox .s { font-size:11.5px; }
+    .split { grid-template-columns: 1fr 1fr 1fr; gap:6px; } .split div { padding:6px 4px; } .split b { font-size:17px; } .split .muted { font-size:10.5px; }
+    .row .btn { padding:10px 14px; }
+    .task { grid-template-columns: 36px 1fr; row-gap:2px; } .task .tm { grid-column:2; text-align:left; font-size:12px; }
+  }
 </style>
 </head>
 <body>
@@ -640,7 +713,7 @@ function renderLive(){
     const remStd = p.tasks.filter(t=>!a.checks[t.id]).reduce((s,t)=>s+std(t),0);
     const isOpen = open[a.tpl+p.id] ?? (dn<n);
     const lim = p.deadline ? `　${TEMPLATES[a.tpl].events.find(e=>e.key===p.deadline).label}（${a.ev[p.deadline]}）まで` : (p.anchor ? `　${TEMPLATES[a.tpl].events.find(e=>e.key===p.anchor).label}（${a.ev[p.anchor]}）から` : '');
-    return `<div class="phase"><div class="ph-h ${dn===n?'done':''}" data-ph="${a.tpl+p.id}"><b>${dn===n?'✔ ':''}${p.name}<span class="muted" style="font-weight:normal">${lim}</span></b><span class="meta">${dn}/${n}　残り約${Math.round(remStd*d.pace)}分 ${isOpen?'▲':'▼'}</span></div>`
+    return `<div class="phase"><div class="ph-h ${dn===n?'done':''}" data-ph="${a.tpl+p.id}"><b>${dn===n?'✔ ':''}${p.name}<span class="muted" style="font-weight:normal">${lim}</span></b><span class="meta">${dn}/${n}　残り約${Math.round(remStd*d.pace)}分 ${isOpen?'▲':'▼'}</span><div class="pg"><i style="width:${n?dn/n*100:0}%"></i></div></div>`
       + (isOpen ? p.tasks.map(t => {
           const on = !!a.checks[t.id]; const act = d.dur[t.id];
           let tm = `標準${std(t)}分`;
