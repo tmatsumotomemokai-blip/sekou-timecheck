@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1a3a6e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="タイムチェック">
+<title>施行タイムチェック</title>
+<style>
+  :root { --navy:#1a3a6e; --line:#d5dce8; --bg:#f3f6fb; --grn:#2e7d32; --red:#c62828; --org:#e65100; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Yu Gothic","Meiryo","Hiragino Sans",sans-serif; color:#222; background:#eef1f6; font-size:15px; line-height:1.5; }
+  header { background:var(--navy); color:#fff; padding:10px 14px; position:sticky; top:0; z-index:20; }
+  header h1 { margin:0; font-size:18px; }
+  nav { display:flex; gap:6px; margin-top:8px; }
+  nav button { flex:1; border:1px solid #4a6aa0; background:transparent; color:#dfe8f7; border-radius:8px; padding:7px 4px; font-size:14px; font-family:inherit; cursor:pointer; }
+  nav button.on { background:#fff; color:var(--navy); font-weight:bold; }
+  main { max-width:860px; margin:0 auto; padding:12px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin-bottom:12px; }
+  .card h2 { margin:0 0 8px; font-size:16px; color:var(--navy); }
+  label { font-size:13px; color:#555; display:block; }
+  input, select { font-family:inherit; font-size:15px; padding:7px 8px; border:1px solid #b9c4d6; border-radius:8px; width:100%; background:#fff; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(150px,1fr)); gap:8px 10px; }
+  .btn { font-family:inherit; font-size:15px; border:none; border-radius:10px; padding:10px 14px; cursor:pointer; font-weight:bold; }
+  .b-main { background:var(--navy); color:#fff; } .b-grn { background:var(--grn); color:#fff; } .b-red { background:var(--red); color:#fff; }
+  .b-sub { background:#e3e9f3; color:var(--navy); } .b-org { background:#fff3e0; color:var(--org); border:1px solid #ffcc80; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .muted { color:#777; font-size:12.5px; }
+
+  /* 予測パネル */
+  .pred { display:grid; grid-template-columns: 1fr 1fr; gap:10px; }
+  .pbox { border-radius:12px; padding:10px 12px; text-align:center; background:var(--bg); }
+  .pbox .l { font-size:13px; color:#555; font-weight:bold; }
+  .pbox .v { font-size:34px; font-weight:bold; line-height:1.15; color:var(--navy); }
+  .pbox .v small { font-size:15px; }
+  .pbox .s { font-size:12.5px; color:#555; }
+  .pbox.over { background:#fdecea; } .pbox.over .v { color:var(--red); }
+  .pbox.ok { background:#e8f5e9; } .pbox.ok .v { color:var(--grn); }
+  .split { display:grid; grid-template-columns: 1fr 1fr 1fr; gap:8px; margin-top:10px; }
+  .split div { border:1px solid var(--line); border-radius:10px; padding:6px 8px; text-align:center; }
+  .split b { display:block; font-size:19px; }
+  .warn { background:#fff5f5; border:1px solid #f3c1c1; color:var(--red); border-radius:8px; padding:6px 10px; margin-top:8px; font-size:13.5px; }
+  .tip { background:#e8f5e9; border:1px solid #a5d6a7; color:var(--grn); border-radius:8px; padding:6px 10px; margin-top:8px; font-size:13.5px; }
+  .pausing { background:#fff3e0; border:2px solid #ffb74d; color:var(--org); border-radius:10px; padding:8px; text-align:center; font-weight:bold; margin-top:8px; }
+
+  /* チェックリスト */
+  .phase { border:1px solid var(--line); border-radius:12px; margin-bottom:10px; overflow:hidden; background:#fff; }
+  .ph-h { display:flex; justify-content:space-between; align-items:center; padding:8px 12px; background:var(--bg); cursor:pointer; }
+  .ph-h b { color:var(--navy); }
+  .ph-h .meta { font-size:12.5px; color:#555; }
+  .ph-h.fixed { background:#ede7f6; } .ph-h.fixed b { color:#5e35b1; }
+  .ph-h.done { background:#e8f5e9; } .ph-h.done b { color:var(--grn); }
+  .task { display:grid; grid-template-columns: 36px 1fr auto; gap:8px; align-items:center; padding:8px 12px; border-top:1px solid #eef1f6; cursor:pointer; user-select:none; }
+  .task .cb { width:28px; height:28px; border:2px solid #9aa7bd; border-radius:7px; display:flex; align-items:center; justify-content:center; font-size:18px; color:#fff; }
+  .task.on .cb { background:var(--grn); border-color:var(--grn); }
+  .task.on .nm { color:#888; }
+  .task .nm small { display:block; color:#888; font-size:12px; }
+  .task .tm { font-size:12.5px; text-align:right; white-space:nowrap; color:#666; }
+  .task .tm .slow { color:var(--red); font-weight:bold; } .task .tm .fast { color:var(--grn); font-weight:bold; }
+
+  table { width:100%; border-collapse:collapse; font-size:13.5px; }
+  th { background:var(--navy); color:#fff; padding:6px; font-weight:bold; font-size:12.5px; }
+  td { border-bottom:1px solid #e3e8f0; padding:6px; text-align:center; }
+  td.l { text-align:left; }
+  .sum4 { display:grid; grid-template-columns: repeat(4,1fr); gap:8px; margin-bottom:10px; }
+  .sum4 div { background:var(--bg); border-radius:10px; padding:8px; text-align:center; }
+  .sum4 b { display:block; font-size:21px; color:var(--navy); }
+  .red { color:var(--red); font-weight:bold; } .grn { color:var(--grn); font-weight:bold; }
+  .std-in { width:64px; padding:4px; text-align:right; }
+  .hide { display:none !important; }
+  .clock { display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin-top:8px; background:rgba(255,255,255,.08); border-radius:10px; padding:6px 10px; }
+  .clock .now { font-size:30px; font-weight:bold; letter-spacing:.03em; font-variant-numeric:tabular-nums; }
+  .clock .nx { font-size:13.5px; text-align:right; color:#dfe8f7; }
+  .clock .nx b { font-size:17px; color:#fff; }
+  #toast { position:fixed; left:10px; right:10px; top:10px; z-index:50; display:grid; gap:8px; }
+  #toast div { background:#fff8e1; border:2px solid #f2a93b; color:#8a5a00; border-radius:12px; padding:12px 14px; font-weight:bold; font-size:16px; box-shadow:0 4px 14px rgba(0,0,0,.25); cursor:pointer; }
+  #toast div small { display:block; font-weight:normal; font-size:12.5px; color:#8a5a00; }
+  .alarmbar { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+  .alarmbar button { font-size:13px; padding:7px 10px; }
+  @media (max-width:560px) { .pred, .split { grid-template-columns: 1fr; } .sum4 { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>施行タイムチェック　<span style="font-weight:normal;font-size:13px">チェックしながら残業を予測</span></h1>
+  <div class="clock"><div class="now" id="clk">--:--:--</div><div class="nx" id="clk-next"></div></div>
+  <nav>
+    <button data-tab="today" class="on">今日の施行</button>
+    <button data-tab="hist">履歴・管理</button>
+    <button data-tab="set">設定</button>
+  </nav>
+</header>
+<div id="toast"></div>
+<main>
+
+<!-- ===== 今日の施行 ===== -->
+<section id="tab-today">
+  <div class="card" id="setup">
+    <h2>施行の情報</h2>
+    <div class="grid">
+      <div><label>日付</label><input type="date" id="f-date"></div>
+      <div><label>担当者</label><input id="f-staff" placeholder="例：山田"></div>
+      <div><label>斎場</label><input id="f-hall" placeholder="例：〇〇斎場"></div>
+      <div><label>喪家名</label><input id="f-family" placeholder="例：〇〇家"></div>
+      <div><label>種別</label><select id="f-tpl"></select></div>
+    </div>
+    <div class="grid" id="f-events" style="margin-top:8px"></div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn b-main" id="btn-start">この内容で開始</button>
+      <span class="muted" id="setup-note"></span>
+    </div>
+  </div>
+
+  <div id="live" class="hide">
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <h2 style="margin:0" id="live-title"></h2>
+        <button class="btn b-sub" id="btn-edit" style="padding:6px 10px;font-size:13px">時間を変更</button>
+      </div>
+      <div class="pred" style="margin-top:8px">
+        <div class="pbox" id="pb-end"><div class="l">このペースだと退勤は</div><div class="v" id="pv-end">--:--</div><div class="s" id="ps-end"></div></div>
+        <div class="pbox" id="pb-ot"><div class="l">予想残業</div><div class="v" id="pv-ot">-</div><div class="s" id="ps-ot"></div></div>
+      </div>
+      <div class="split">
+        <div><span class="muted">式の時間で決まる残業</span><b id="sv-base">-</b><span class="muted">標準ペースでも出る分</span></div>
+        <div><span class="muted">作業ペースで増減する分</span><b id="sv-pace">-</b><span class="muted">ここが減らせる部分</span></div>
+        <div><span class="muted">今のペース</span><b id="sv-rate">-</b><span class="muted" id="sv-rate2">標準＝1.00倍</span></div>
+      </div>
+      <div id="warns"></div>
+      <div id="pausebox" class="pausing hide"></div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn b-org" id="btn-wait" data-pt="wait">待機 開始</button>
+        <button class="btn b-red" id="btn-finish">業務終了（退勤）</button>
+        <button class="btn b-sub" id="btn-cancel" style="margin-left:auto">取り消し</button>
+      </div>
+      <div class="alarmbar">
+        <button class="btn b-sub" id="btn-alarm">🔔 時間のお知らせを有効にする</button>
+        <button class="btn b-sub" id="btn-wake">📱 画面を消さない：OFF</button>
+      </div>
+      <div class="muted" id="alarm-note">開式30分前・15分前・5分前などの時間になると、音・振動・通知でお知らせします。</div>
+    </div>
+    <div id="phases"></div>
+  </div>
+</section>
+
+<!-- ===== 履歴・管理 ===== -->
+<section id="tab-hist" class="hide">
+  <div class="card">
+    <h2>絞り込み</h2>
+    <div class="grid">
+      <div><label>月</label><select id="h-month"></select></div>
+      <div><label>担当者</label><select id="h-staff"></select></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>まとめ</h2>
+    <div class="sum4" id="h-sum"></div>
+    <h2 style="margin-top:6px">担当者別</h2>
+    <div style="overflow-x:auto"><table id="h-staff-tbl"></table></div>
+    <p class="muted">「式の時間で決まる分」は標準ペースでも出る残業（通夜開式・還骨などの時間で決まる）。「ペースで増えた分」は作業に標準より時間がかかったことで増えた残業で、指導や段取りの改善で減らせる部分。</p>
+  </div>
+  <div class="card">
+    <h2>時間がかかっている作業（標準との差が大きい順）</h2>
+    <div style="overflow-x:auto"><table id="h-task-tbl"></table></div>
+  </div>
+  <div class="card">
+    <h2>施行の記録</h2>
+    <div style="overflow-x:auto"><table id="h-rec-tbl"></table></div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn b-main" id="btn-csv">Excel用に出力（CSV）</button>
+      <button class="btn b-sub" id="btn-json">バックアップ保存</button>
+      <label class="btn b-sub" style="display:inline-block">バックアップ読み込み（他の端末の記録を合算）<input type="file" id="in-json" accept=".json" class="hide"></label>
+    </div>
+    <p class="muted">記録はこの端末（ブラウザ）に保存されます。複数の担当者の記録をまとめるときは、各端末で「バックアップ保存」→ 管理者の端末で「バックアップ読み込み」をすると合算できます。</p>
+  </div>
+</section>
+
+<!-- ===== 設定 ===== -->
+<section id="tab-set" class="hide">
+  <div class="card">
+    <h2>勤務時間の考え方</h2>
+    <div class="grid">
+      <div><label>1日の規定時間（実働・時間）</label><input type="number" step="0.1" min="0" id="s-workh"></div>
+      <div><label>休憩（分）</label><input type="number" step="5" min="0" id="s-break"></div>
+    </div>
+    <p class="muted" id="s-worknote"></p>
+  </div>
+  <div class="card">
+    <h2>作業ごとの標準時間（分）</h2>
+    <p class="muted">予測はこの標準時間をもとに計算します。最初の値は仮の目安です。記録が3件以上たまった作業は、「実績の中央値で更新」で実態に合わせられます。</p>
+    <div class="row" style="margin-bottom:8px">
+      <select id="s-tpl" style="width:auto"></select>
+      <button class="btn b-grn" id="btn-learn">実績の中央値で更新</button>
+      <button class="btn b-sub" id="btn-reset">初期値に戻す</button>
+    </div>
+    <div style="overflow-x:auto"><table id="s-tbl"></table></div>
+  </div>
+</section>
+
+</main>
+
+<script>
+/* ================= チェックリスト（新チェックリスト：通夜日／出棺日 をもとに作成） ================= */
+const TEMPLATES = {
+  tsuya: {
+    name: '通夜日',
+    events: [
+      { key:'start', label:'出勤', def:'09:00' },
+      { key:'nakaUmu', label:'中送りの有無', def:'あり', options:['あり','なし'] },
+      { key:'naka', label:'中送り', def:'13:00', showIf:['nakaUmu','あり'] },
+      { key:'kaishiki', label:'通夜開式', def:'18:00' },
+      { key:'shikiMin', label:'通夜式の時間（分）', def:60, num:true },
+    ],
+    phases: [
+      { id:'p1', name:'出勤後', anchor:'start', tasks:[
+        ['出納・清掃チェック・各部署予定報告（LINEアップ）',10],
+        ['書類確認（承り書・受注シート・引継ぎ・見積・火葬許可書・診断書コピー等）',15],
+        ['数出し・供花供物 身内分注文確認',10],
+        ['控室の確認（ゴミ・冷蔵庫・飲み物・ポット・空調・アメニティ・ほこり）',15],
+        ['祭壇・仏具・焼香台の拭き上げ',10],
+        ['式場内準備（本尊・仏具・機材の動作確認・空調）',15],
+        ['式場イス整列、床・祭壇まわりのゴミ',10],
+        ['遺影・礼状確認（タブ or 訪問）',5],
+        ['印刷物・リターンのLINE確認（礼状・看板・領収書・QR・お布施袋等）',10],
+        ['棺・仏衣の手配確認（PU・式場・他）',5],
+        ['販売管理確認・供物在庫確認・札作成',20],
+        ['火葬場本予約・FAX',5],
+        ['寺院連絡（場所・時間・年齢表記）',5],
+      ]},
+      { id:'p2', name:'中送り迄', deadline:'naka', noNaka:{ name:'式場・受付の準備' }, tasks:[
+        ['祭壇納品確認（フローリストの写真と照合）',10],
+        ['看板設置',5],
+        ['受付道具の準備（筆記用具・朱肉・マット・はさみ）',5],
+        ['香典返し納品確認（品番・賞味期限）',10],
+        ['礼状・遺影写真 遺族確認',5],
+        ['遺影写真設置（控室も）',5],
+        ['湯灌準備（安置布団・仏衣・棺・ドライアイス等）',10],
+        ['中送り前の最終確認（式場・控室）',10,'nakaOnly'],
+      ]},
+      { id:'p3', name:'中送り後', anchor:'naka', noNaka:{ name:'ご遺族への案内・確認' }, tasks:[
+        ['新聞取材確認・タブレット回収・印鑑預かり・規約用紙回収',10],
+        ['控室のご案内・説明（空調・電気・金庫・冷蔵庫・アメニティ）',10],
+        ['スケジュール説明（日程表を一緒に見ながら）',10],
+        ['式中の挨拶確認（通夜・葬儀・バス前・還骨）',5],
+        ['販管の再確認・札名チェック',10],
+        ['お渡し物の確認（香典返し・領収書・香典帳・礼状・受付道具）',5],
+      ]},
+      { id:'p4', name:'通夜前', deadline:'kaishiki', tasks:[
+        ['寺院控室の準備（礼状・位牌・お茶菓子）',5],
+        ['食品品質チェック',5],
+        ['供花・供物の並び順・札の確認',10],
+        ['食事納品 数量・内容確認／数出し',10],
+        ['祭壇確認（仏具・仏飯・祭壇供物）',5],
+        ['寺院打合せ（お茶出し・司会・開式案内・焼香合図・足袋）',10],
+        ['30分前：CD1番・炭付け・キャンドル・白手',5],
+        ['15分前：祭壇最終確認',3],
+        ['5分前：CD2番・蓋閉め・迎え線香',3],
+      ]},
+      { id:'f1', name:'通夜式', fixed:true, anchor:'kaishiki', durKey:'shikiMin' },
+      { id:'p6', name:'通夜後', tasks:[
+        ['棺の移動・椅子・ひざ掛け設置',10],
+        ['スタンド花・アレンジ・供物の説明',10],
+        ['集合写真の焼き増し確認',3],
+        ['配膳確認・夕食の片づけ説明・朝食の案内',10],
+        ['翌日のスケジュール説明・出棺車両の説明',10],
+        ['夜具・アメニティ・シャワー/ボイラーの説明',10],
+        ['施錠説明・お参り道具の補充',5],
+        ['30DAYSの写真・弔辞弔電の再確認',5],
+        ['Googleレビューの案内',10],
+        ['受付・司会料の領収書作成',5],
+        ['火葬場本予約の再確認',3],
+        ['タブ中身確認・トークルーム削除依頼・充電・スプシ更新',10],
+        ['清掃チェック・出納',10],
+        ['帰りの挨拶',5],
+      ]},
+    ]
+  },
+  shukkan: {
+    name: '出棺日（2日葬・1日葬）',
+    events: [
+      { key:'start', label:'出勤', def:'08:00' },
+      { key:'kaishiki', label:'葬儀開式', def:'10:00' },
+      { key:'shukkan', label:'出棺', def:'11:30' },
+      { key:'kankotsu', label:'還骨（戻り）', def:'14:00' },
+      { key:'kankotsuMin', label:'還骨法要の時間（分）', def:60, num:true },
+      { key:'atoMin', label:'後送りの時間（分・なしは0）', def:60, num:true },
+    ],
+    phases: [
+      { id:'p1', name:'出勤後', anchor:'start', tasks:[
+        ['遺族・故人にご挨拶、線香',5],
+        ['ドライ抜き、棺の中に火葬できない物がないか',10],
+        ['販管の確認（1日葬は通夜日分から）',10],
+        ['供花供物の確認・夜具の使用数確認・控室の鍵回収',10],
+        ['祭壇・仏具・焼香台の拭き上げ',10],
+        ['式場確認（椅子・空調・ゴミ・照明・機材・宗教者道具）',10],
+        ['式場イス整列、床・祭壇まわりのゴミ',10],
+        ['サプライズ準備',15],
+        ['祭壇確認（仏具・仏飯・祭壇供物）',5],
+      ]},
+      { id:'p2', name:'葬儀前', deadline:'kaishiki', tasks:[
+        ['スケジュール説明（日程表を一緒に見ながら）',10],
+        ['火葬場出発TEL・収骨/出発の連絡確認',5],
+        ['挨拶の確認・スライド上映確認',10],
+        ['弔辞・弔電の再確認・香典返し持ち帰り確認',5],
+        ['寺院打合せ（お茶出し・司会・焼香合図・収骨連絡）',10],
+        ['30分前：CD1番・炭付け・キャンドル・白手',5],
+        ['15分前：祭壇最終確認',3],
+        ['5分前：CD2番・蓋閉め・迎え線香',3],
+      ]},
+      { id:'f1', name:'葬儀・お別れ・出棺', fixed:true, anchor:'kaishiki', endKey:'shukkan' },
+      { id:'p4', name:'出棺後（火葬中）', anchor:'shukkan', deadline:'kankotsu', tasks:[
+        ['花束・供物分けの作成',15],
+        ['還骨法要の準備',15],
+        ['飲み物在庫確認・補充連絡',5],
+        ['ケーキ・メンバーズの記入',10],
+        ['組合員番号の再確認・料理数量確認',5],
+        ['請求書作成（供花供物・備考欄確認）',20],
+        ['システム入力・販管取込・報告・メンバーズ添付',20],
+        ['葬儀後チェックリストアップ／外販は請求書FAX',5],
+        ['飲み物系機械の清掃',10],
+        ['お渡し書類をまとめる（遺影原版・領収書・請求書・印鑑・死亡届等）',10],
+        ['後送り準備（後壇・仏具・後花）',10],
+      ]},
+      { id:'p5', name:'還骨まで', deadline:'kankotsu', tasks:[
+        ['式場確認・お布施盆',5],
+        ['引き物の納品・のし確認',5],
+        ['お清め・おしぼりの準備',5],
+        ['寺院に収骨連絡・火つけ炭つけ',5],
+        ['寺院打合せ（お布施お渡しのタイミング等）',10],
+        ['お出迎え',5],
+      ]},
+      { id:'f2', name:'還骨法要', fixed:true, anchor:'kankotsu', durKey:'kankotsuMin' },
+      { id:'p7', name:'還骨後', tasks:[
+        ['手引き・遺影原版・印鑑・死亡届・診断書コピーのお渡し',10],
+        ['請求書の提示・清算・振込先と期限の案内',20],
+        ['復元（祭壇・ゴミ・冷蔵庫・ポット・金庫・安置室）',30],
+      ]},
+      { id:'f3', name:'後送り', fixed:true, durKey:'atoMin' },
+      { id:'p8', name:'後送り後', tasks:[
+        ['復元の最終チェック',10],
+        ['事務所・物品庫の整理',10],
+        ['施行書類の残し確認（プリンター・スキャナー）・個人情報管理',10],
+        ['ゴミ回収・収入印紙在庫確認',5],
+        ['出納・清掃チェック（LINEアップ）',10],
+      ]},
+    ]
+  }
+};
+for (const [tk,t] of Object.entries(TEMPLATES)) t.phases.forEach(p => { if (p.tasks) p.tasks = p.tasks.map((a,i)=>({ id:`${tk}-${p.id}-${i}`, name:a[0], def:a[1], nakaOnly:a[2]==="nakaOnly" })); });
+
+/* ================= 保存 ================= */
+const LS = { get(k,d){ try{ const v=localStorage.getItem(k); return v?JSON.parse(v):d; }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
+let settings = LS.get('stc_settings', { std:{}, lastStaff:'' });
+if (settings.workH == null) settings.workH = 7.7;      // 1日の規定（実働）時間
+if (settings.breakMin == null) settings.breakMin = 60; // 休憩（分）
+let active = LS.get('stc_active', null);
+let records = LS.get('stc_records', []);
+const saveAll = () => { LS.set('stc_settings',settings); LS.set('stc_active',active); LS.set('stc_records',records); };
+
+/* ================= 共通 ================= */
+const $ = id => document.getElementById(id);
+const MIN = 60000;
+const std = t => (settings.std[t.id] ?? t.def);
+const pad = n => String(n).padStart(2,'0');
+const hm = ms => { const d=new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const toMs = (date, t) => { if(!t) return null; const [h,m]=t.split(':').map(Number); const d=new Date(date+'T00:00:00'); d.setHours(h,m,0,0); return d.getTime(); };
+const fmtH = ms => (ms/3600000).toFixed(1)+'h';
+const sgnH = ms => (ms>=0?'＋':'−')+Math.abs(ms/3600000).toFixed(1)+'h';
+const todayStr = () => { const d=new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
+const esc = s => String(s??'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function evTime(a, key){ const ev = TEMPLATES[a.tpl].events.find(e=>e.key===key); if(!ev || ev.num || ev.options) return null; let ms = toMs(a.date, a.ev[key]); const st = toMs(a.date, a.ev.start); if (key!=="start" && ms!=null && st!=null && ms < st) ms += 24*3600000; return ms; }
+function evNum(a, key){ return Number(a.ev[key]||0); }
+/* 規定終了時刻 ＝ 出勤 ＋ 規定実働7.7h ＋ 休憩1h（＝8.7h） */
+const workH = a => a.workH ?? settings.workH, breakMin = a => a.breakMin ?? settings.breakMin;
+function teijiOf(a){ if (a.ev.teiji) return evTime(a,'teiji'); return toMs(a.date, a.ev.start) + (workH(a)*60 + breakMin(a))*MIN; }
+const restTaken = a => a.pauses.filter(p=>p.type!=='wait').reduce((s,p)=>s+((p.e??Date.now())-p.s),0);
+function fixedWindow(a, p, tStart){
+  let s = p.anchor ? evTime(a,p.anchor) : tStart;
+  let dur = p.endKey ? (evTime(a,p.endKey) - evTime(a,p.anchor)) : evNum(a,p.durKey)*MIN;
+  if (!(dur>0)) dur = 0;
+  return [s, s+dur];
+}
+function allTasks(tpl){ return TEMPLATES[tpl].phases.flatMap(p=>p.tasks? p.tasks.map(t=>({...t, phase:p})) : []); }
+/* その施行で使う段階（中送りなしの現場は、中送りの時刻に縛られない形に切り替える） */
+function phasesOf(a){
+  const noNaka = a.ev && a.ev.nakaUmu === 'なし';
+  return TEMPLATES[a.tpl].phases.map(p => {
+    if (!noNaka || !p.noNaka) return p;
+    return { ...p, name:p.noNaka.name, anchor:undefined, deadline:p.deadline==='naka'?undefined:p.deadline, tasks:p.tasks.filter(t=>!t.nakaOnly) };
+  });
+}
+function tasksOf(a){ return phasesOf(a).flatMap(p=>p.tasks? p.tasks.map(t=>({...t, phase:p})) : []); }
+
+/* 作業ごとの実時間（分）とペース */
+function durations(a){
+  const tasks = Object.fromEntries(tasksOf(a).map(t=>[t.id,t]));
+  const checks = Object.entries(a.checks).map(([id,t])=>({id,t})).sort((x,y)=>x.t-y.t);
+  const fixedWins = [];
+  // 予定上の固定枠（式・法要・後送り）の時間帯
+  let cursor = toMs(a.date, a.ev.start);
+  phasesOf(a).forEach(p => { if (p.fixed && p.anchor) fixedWins.push(fixedWindow(a,p,cursor)); });
+  const blocks = [...fixedWins, ...a.pauses.map(p=>[p.s, p.e ?? Date.now()])];
+  const overlap = (s,e) => blocks.reduce((sum,[bs,be]) => sum + Math.max(0, Math.min(e,be)-Math.max(s,bs)), 0);
+  let prev = toMs(a.date, a.ev.start);
+  const out = {}; let sAct=0, sStd=0;
+  for (const c of checks){
+    const t = tasks[c.id]; if(!t) continue;
+    let base = prev;
+    if (t.phase.anchor){ const an = evTime(a,t.phase.anchor); if (an && an>base && an<=c.t) base = an; }
+    const d = Math.max(0, (c.t - base) - overlap(base, c.t));
+    out[c.id] = d/MIN; sAct += d; sStd += std(t)*MIN; prev = Math.max(prev, c.t);
+  }
+  let pace = 1;
+  if (sStd >= 15*MIN) pace = Math.min(3, Math.max(0.5, sAct/sStd));
+  return { dur: out, pace, sAct, sStd };
+}
+
+/* これからの流れをシミュレーション */
+function simulate(a, pace, fromNow){
+  const now = Date.now();
+  let t = fromNow ? Math.max(now, toMs(a.date,a.ev.start)) : toMs(a.date, a.ev.start);
+  const late = [];
+  const phs = phasesOf(a);
+  for (let i=0; i<phs.length; i++){
+    const p = phs[i];
+    if (p.fixed){
+      const [s,e] = fixedWindow(a,p,t);
+      if (fromNow && p.anchor && now >= e) continue;
+      // 後送りなど時刻の決まっていない枠：後ろの作業に手を付けていれば終わったものとみなす
+      if (fromNow && !p.anchor && phs.slice(i+1).some(q => q.tasks && q.tasks.some(x => a.checks[x.id]))) continue;
+      t = Math.max(t, e);
+      continue;
+    }
+    const rem = p.tasks.filter(x => !(fromNow && a.checks[x.id]));
+    if (!rem.length) continue;
+    if (p.anchor){ const an = evTime(a,p.anchor); if (an) t = Math.max(t, an); }
+    t += rem.reduce((s,x)=>s+std(x),0) * MIN * pace;
+    if (p.deadline){ const dl = evTime(a,p.deadline); if (dl && t>dl) late.push({ name:p.name, dl:TEMPLATES[a.tpl].events.find(e=>e.key===p.deadline).label, over:t-dl }); }
+  }
+  return { end:t, late };
+}
+
+/* ================= 画面：今日の施行 ================= */
+function fillTplSelect(sel){ sel.innerHTML = Object.entries(TEMPLATES).map(([k,t])=>`<option value="${k}">${t.name}</option>`).join(''); }
+function renderEventInputs(tpl, vals){
+  $('f-events').innerHTML = TEMPLATES[tpl].events.map(e => {
+    const v = vals?.[e.key] ?? e.def;
+    const inp = e.options
+      ? `<select data-ev="${e.key}">${e.options.map(o=>`<option ${o===v?'selected':''}>${o}</option>`).join('')}</select>`
+      : `<input ${e.num?'type="number" min="0" step="5"':'type="time"'} data-ev="${e.key}" value="${esc(v)}">`;
+    return `<div data-wrap="${e.key}"><label>${e.label}</label>${inp}</div>`;
+  }).join('');
+  applyShowIf(tpl);
+}
+function applyShowIf(tpl){
+  TEMPLATES[tpl].events.forEach(e => {
+    if (!e.showIf) return;
+    const ctl = document.querySelector(`#f-events [data-ev="${e.showIf[0]}"]`);
+    const w = document.querySelector(`#f-events [data-wrap="${e.key}"]`);
+    if (ctl && w) w.classList.toggle('hide', ctl.value !== e.showIf[1]);
+  });
+}
+$('f-events').addEventListener('change', () => applyShowIf($('f-tpl').value));
+function readSetup(){
+  const tpl = $('f-tpl').value; const ev = {};
+  document.querySelectorAll('#f-events [data-ev]').forEach(i => ev[i.dataset.ev] = i.value);
+  return { date:$('f-date').value || todayStr(), staff:$('f-staff').value.trim(), hall:$('f-hall').value.trim(), family:$('f-family').value.trim(), tpl, ev };
+}
+function showSetup(editing){
+  $('setup').classList.remove('hide');
+  const a = editing ? active : null;
+  $('f-date').value = a?.date || todayStr();
+  $('f-staff').value = a?.staff || settings.lastStaff || '';
+  $('f-hall').value = a?.hall || ''; $('f-family').value = a?.family || '';
+  $('f-tpl').value = a?.tpl || 'tsuya'; $('f-tpl').disabled = !!editing;
+  renderEventInputs($('f-tpl').value, a?.ev);
+  $('btn-start').textContent = editing ? '時間を更新' : 'この内容で開始';
+  $('setup-note').textContent = editing ? 'チェック済みの記録はそのまま残ります。' : '式の時間は承り書・日程表の時間を入れてください。';
+}
+$('f-tpl').addEventListener('change', e => renderEventInputs(e.target.value));
+$('btn-start').addEventListener('click', () => {
+  const s = readSetup();
+  if (!s.staff){ alert('担当者を入力してください'); return; }
+  settings.lastStaff = s.staff;
+  if (active){ Object.assign(active, { date:s.date, staff:s.staff, hall:s.hall, family:s.family, ev:s.ev }); }
+  else active = { id:'r'+Date.now(), ...s, checks:{}, pauses:[], startedAt:Date.now(), workH:settings.workH, breakMin:settings.breakMin };
+  saveAll(); $('setup').classList.add('hide'); renderLive();
+});
+$('btn-edit').addEventListener('click', () => showSetup(true));
+$('btn-cancel').addEventListener('click', () => { if (confirm('この施行の記録を取り消しますか？（保存されません）')){ active=null; saveAll(); renderToday(); } });
+document.querySelectorAll('[data-pt]').forEach(b => b.addEventListener('click', () => {
+  const type = b.dataset.pt; const last = active.pauses[active.pauses.length-1];
+  const open = last && !last.e;
+  if (open) last.e = Date.now();
+  if (!open || last.type !== type) active.pauses.push({ s:Date.now(), type });
+  saveAll(); renderLive();
+}));
+$('btn-finish').addEventListener('click', () => {
+  const live = new Set(tasksOf(active).map(t=>t.id)); const n = live.size, done = Object.keys(active.checks).filter(id=>live.has(id)).length;
+  if (!confirm(`業務終了として記録します（チェック ${done}/${n}）。よろしいですか？`)) return;
+  const last = active.pauses[active.pauses.length-1]; if (last && !last.e) last.e = Date.now();
+  const end = Date.now(); const teiji = teijiOf(active);
+  const d = durations(active); const base = simulate(active, 1, false);
+  records.push({ ...active, endAt:end, ot:Math.max(0,end-teiji), baseOt:Math.max(0,base.end-teiji), pace:d.pace, dur:d.dur, done, total:n });
+  active = null; saveAll(); renderToday(); alert('保存しました。「履歴・管理」で確認できます。');
+});
+
+function renderToday(){ if (!active){ $('live').classList.add('hide'); showSetup(false); } else { $('setup').classList.add('hide'); renderLive(); } }
+
+function renderLive(){
+  const a = active; if(!a) return;
+  $('live').classList.remove('hide');
+  $('live-title').textContent = `${a.date.slice(5).replace('-','/')}　${TEMPLATES[a.tpl].name}　${a.hall} ${a.family}（${a.staff}）`;
+  const d = durations(a);
+  const pred = simulate(a, d.pace, true);
+  const atStd = simulate(a, 1, true);
+  const base = simulate(a, 1, false);
+  const teiji = teijiOf(a);
+  const ot = Math.max(0, pred.end - teiji), baseOt = Math.max(0, base.end - teiji);
+  checkOtJump(ot); syncAlarmButtons();
+  $('pv-end').textContent = hm(pred.end);
+  $('ps-end').textContent = `規定終了 ${hm(teiji)}（実働${workH(a)}h＋休憩${breakMin(a)}分）`;
+  $('pb-end').className = 'pbox ' + (ot>0 ? 'over' : 'ok');
+  $('pv-ot').innerHTML = ot>0 ? `${(ot/3600000).toFixed(1)}<small> 時間</small>` : `0<small> 時間</small>`;
+  $('ps-ot').textContent = ot>0 ? `約${Math.round(ot/MIN)}分の残業見込み` : '定時で終われる見込み';
+  $('pb-ot').className = 'pbox ' + (ot>0 ? 'over' : 'ok');
+  $('sv-base').textContent = fmtH(baseOt);
+  const paceDiff = ot - baseOt;
+  $('sv-pace').innerHTML = `<span class="${paceDiff>0.05*3600000?'red':(paceDiff<0?'grn':'')}">${sgnH(paceDiff)}</span>`;
+  $('sv-rate').innerHTML = d.sStd>=15*MIN ? `<span class="${d.pace>1.15?'red':(d.pace<0.95?'grn':'')}">${d.pace.toFixed(2)}倍</span>` : '<span class="muted">計測中</span>';
+  $('sv-rate2').textContent = d.sStd>=15*MIN ? (d.pace>1 ? `標準より${Math.round((d.pace-1)*100)}%時間がかかっている` : `標準より${Math.round((1-d.pace)*100)}%速い`) : '15分ぶん以上チェックすると表示';
+  let w = '';
+  pred.late.forEach(l => w += `<div class="warn">⚠ 「${l.name}」の作業が${l.dl}に約${Math.round(l.over/MIN)}分間に合わない見込み</div>`);
+  if (d.pace>1.05 && pred.end-atStd.end > 5*MIN) w += `<div class="tip">標準ペースに戻せば、退勤は ${hm(atStd.end)}（約${Math.round((pred.end-atStd.end)/MIN)}分短縮）</div>`;
+  $('warns').innerHTML = w;
+  const lp = a.pauses[a.pauses.length-1]; const paused = lp && !lp.e ? (lp.type||'rest') : null;
+  $('pausebox').classList.toggle('hide', !paused);
+  $('pausebox').textContent = '待機中（この時間はペースに含めません）';
+  $('btn-wait').textContent = paused==='wait' ? '待機 終了' : '待機 開始';
+
+  const open = LS.get('stc_open', {});
+  $("phases").innerHTML = phasesOf(a).map(p => {
+    if (p.fixed){
+      const [s,e] = p.anchor ? fixedWindow(a,p,0) : [null,null];
+      const dur = p.endKey ? (e-s)/MIN : evNum(a,p.durKey);
+      return `<div class="phase"><div class="ph-h fixed"><b>⏱ ${p.name}</b><span class="meta">${s?hm(s)+'〜'+hm(e)+'　':''}${Math.round(dur)}分（式・移動の時間）</span></div></div>`;
+    }
+    const n = p.tasks.length, dn = p.tasks.filter(t=>a.checks[t.id]).length;
+    const remStd = p.tasks.filter(t=>!a.checks[t.id]).reduce((s,t)=>s+std(t),0);
+    const isOpen = open[a.tpl+p.id] ?? (dn<n);
+    const lim = p.deadline ? `　${TEMPLATES[a.tpl].events.find(e=>e.key===p.deadline).label}（${a.ev[p.deadline]}）まで` : (p.anchor ? `　${TEMPLATES[a.tpl].events.find(e=>e.key===p.anchor).label}（${a.ev[p.anchor]}）から` : '');
+    return `<div class="phase"><div class="ph-h ${dn===n?'done':''}" data-ph="${a.tpl+p.id}"><b>${dn===n?'✔ ':''}${p.name}<span class="muted" style="font-weight:normal">${lim}</span></b><span class="meta">${dn}/${n}　残り約${Math.round(remStd*d.pace)}分 ${isOpen?'▲':'▼'}</span></div>`
+      + (isOpen ? p.tasks.map(t => {
+          const on = !!a.checks[t.id]; const act = d.dur[t.id];
+          let tm = `標準${std(t)}分`;
+          if (on){ const r = act/std(t); tm = `${hm(a.checks[t.id])}　<span class="${r>1.5?'slow':(r<0.8?'fast':'')}">${Math.round(act)}分</span>／標準${std(t)}分`; }
+          return `<div class="task ${on?'on':''}" data-t="${t.id}"><div class="cb">${on?'✓':''}</div><div class="nm">${esc(t.name)}</div><div class="tm">${tm}</div></div>`;
+        }).join('') : '') + `</div>`;
+  }).join('');
+}
+$('phases').addEventListener('click', e => {
+  const h = e.target.closest('.ph-h[data-ph]');
+  if (h){ const open = LS.get('stc_open', {}); const k=h.dataset.ph; const cur = h.nextElementSibling && h.nextElementSibling.classList.contains('task'); open[k] = !cur; LS.set('stc_open', open); renderLive(); return; }
+  const t = e.target.closest('.task'); if (!t || !active) return;
+  const id = t.dataset.t;
+  if (active.checks[id]) delete active.checks[id]; else active.checks[id] = Date.now();
+  saveAll(); renderLive();
+});
+setInterval(() => { if (active && !$('tab-today').classList.contains('hide') && $('setup').classList.contains('hide')) renderLive(); }, 30000);
+
+/* ================= 画面：履歴・管理 ================= */
+function renderHist(){
+  const months = [...new Set(records.map(r=>r.date.slice(0,7)))].sort().reverse();
+  const staffs = [...new Set(records.map(r=>r.staff))].sort();
+  const mSel = $('h-month'), sSel = $('h-staff'); const mv = mSel.value, sv = sSel.value;
+  mSel.innerHTML = '<option value="">すべて</option>' + months.map(m=>`<option value="${m}">${m.replace('-','年')}月</option>`).join('');
+  sSel.innerHTML = '<option value="">全員</option>' + staffs.map(s=>`<option>${esc(s)}</option>`).join('');
+  mSel.value = months.includes(mv) ? mv : ''; sSel.value = staffs.includes(sv) ? sv : '';
+  const R = records.filter(r => (!mSel.value || r.date.startsWith(mSel.value)) && (!sSel.value || r.staff===sSel.value));
+  const H = ms => (ms/3600000);
+  const sumOt = R.reduce((s,r)=>s+r.ot,0);
+  const avgPace = R.length ? R.reduce((s,r)=>s+r.pace,0)/R.length : 0;
+  $('h-sum').innerHTML = `<div>施行数<b>${R.length}</b></div><div>残業合計<b>${H(sumOt).toFixed(1)}h</b></div><div>1施行あたり残業<b>${R.length?H(sumOt/R.length).toFixed(1):'0.0'}h</b></div><div>平均ペース<b>${R.length?avgPace.toFixed(2):'-'}倍</b></div>`;
+  const by = {};
+  R.forEach(r => { const o = by[r.staff] ||= { n:0, ot:0, base:0, pace:0 }; o.n++; o.ot+=r.ot; o.base+=Math.min(r.baseOt, r.ot); o.pace+=r.pace; });
+  $('h-staff-tbl').innerHTML = '<tr><th style="text-align:left">担当者</th><th>施行数</th><th>残業合計</th><th>1施行あたり</th><th>うち式の時間で決まる分</th><th>うちペースで増えた分</th><th>平均ペース</th></tr>' +
+    Object.entries(by).sort((a,b)=>b[1].ot-a[1].ot).map(([s,o]) => `<tr><td class="l">${esc(s)}</td><td>${o.n}</td><td>${H(o.ot).toFixed(1)}h</td><td>${H(o.ot/o.n).toFixed(1)}h</td><td>${H(o.base/o.n).toFixed(1)}h</td><td class="${(o.ot-o.base)/o.n>0.5*3600000?'red':''}">${H((o.ot-o.base)/o.n).toFixed(1)}h</td><td class="${o.pace/o.n>1.15?'red':(o.pace/o.n<0.95?'grn':'')}">${(o.pace/o.n).toFixed(2)}倍</td></tr>`).join('') ;
+  // 作業別
+  const tk = {}; const allT = {}; Object.keys(TEMPLATES).forEach(k=>allTasks(k).forEach(t=>allT[t.id]=t));
+  R.forEach(r => Object.entries(r.dur||{}).forEach(([id,m]) => { const t = allT[id]; if(!t) return; const o = tk[id] ||= { t, vals:[] }; o.vals.push(m); }));
+  const rows = Object.values(tk).map(o => { const avg = o.vals.reduce((s,v)=>s+v,0)/o.vals.length; return { ...o, avg, diff: avg-std(o.t) }; }).filter(o=>o.vals.length>=1).sort((a,b)=>b.diff-a.diff).slice(0,12);
+  $('h-task-tbl').innerHTML = '<tr><th style="text-align:left">作業</th><th>件数</th><th>実績の平均</th><th>標準</th><th>差</th></tr>' +
+    (rows.length ? rows.map(o => `<tr><td class="l">${esc(o.t.name)}<br><span class="muted">${o.t.phase.name}</span></td><td>${o.vals.length}</td><td>${o.avg.toFixed(0)}分</td><td>${std(o.t)}分</td><td class="${o.diff>5?'red':(o.diff<0?'grn':'')}">${o.diff>=0?'＋':''}${o.diff.toFixed(0)}分</td></tr>`).join('') : '<tr><td colspan="5" class="muted">記録がまだありません</td></tr>');
+  $('h-rec-tbl').innerHTML = '<tr><th>日付</th><th style="text-align:left">担当・斎場</th><th>種別</th><th>退勤</th><th>残業</th><th>ペース</th><th></th></tr>' +
+    (R.length ? [...R].sort((a,b)=>b.endAt-a.endAt).map(r => `<tr><td>${r.date.slice(5).replace('-','/')}</td><td class="l">${esc(r.staff)}<br><span class="muted">${esc(r.hall)} ${esc(r.family)}</span></td><td>${TEMPLATES[r.tpl].name.replace('（2日葬・1日葬）','')}</td><td>${hm(r.endAt)}</td><td class="${r.ot>0?'red':''}">${H(r.ot).toFixed(1)}h</td><td>${r.pace.toFixed(2)}倍</td><td><button class="btn b-sub" style="padding:3px 8px;font-size:12px" data-del="${r.id}">削除</button></td></tr>`).join('') : '<tr><td colspan="7" class="muted">記録がまだありません</td></tr>');
+}
+$('h-month').addEventListener('change', renderHist); $('h-staff').addEventListener('change', renderHist);
+$('h-rec-tbl').addEventListener('click', e => { const id = e.target.dataset.del; if (id && confirm('この記録を削除しますか？')){ records = records.filter(r=>r.id!==id); saveAll(); renderHist(); } });
+function download(name, text, type){ const b = new Blob([text], { type }); const u = URL.createObjectURL(b); const a = document.createElement('a'); a.href=u; a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(u), 1000); }
+$('btn-csv').addEventListener('click', () => {
+  const head = ['日付','担当者','斎場','喪家','種別','出勤','規定終了','実際の退勤','残業(h)','式の時間で決まる残業(h)','ペースで増えた残業(h)','ペース(倍)','チェック数','項目数'];
+  const lines = records.map(r => [r.date, r.staff, r.hall, r.family, TEMPLATES[r.tpl].name, r.ev.start, hm(teijiOf(r)), hm(r.endAt), (r.ot/3600000).toFixed(2), (Math.min(r.baseOt,r.ot)/3600000).toFixed(2), ((r.ot-Math.min(r.baseOt,r.ot))/3600000).toFixed(2), r.pace.toFixed(2), r.done, r.total]);
+  const csv = [head, ...lines].map(row => row.map(v => `"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\r\n');
+  download(`施行タイムチェック_${todayStr()}.csv`, '﻿'+csv, 'text/csv');
+});
+$('btn-json').addEventListener('click', () => download(`施行タイムチェック_バックアップ_${todayStr()}.json`, JSON.stringify({ records, std:settings.std }), 'application/json'));
+$('in-json').addEventListener('change', e => {
+  const f = e.target.files[0]; if(!f) return;
+  f.text().then(t => { try { const d = JSON.parse(t); const ids = new Set(records.map(r=>r.id)); let n=0; (d.records||[]).forEach(r => { if(!ids.has(r.id)){ records.push(r); n++; } }); saveAll(); renderHist(); alert(`${n}件の記録を追加しました`); } catch(err){ alert('読み込めませんでした'); } });
+  e.target.value='';
+});
+
+/* ================= 画面：設定 ================= */
+function renderSet(){
+  $('s-workh').value = settings.workH; $('s-break').value = settings.breakMin;
+  $('s-worknote').textContent = `出勤から ${(settings.workH + settings.breakMin/60).toFixed(1)}時間後が規定終了時刻。休憩は取っても取らなくても毎日1時間として扱い、それを過ぎた分を残業として計算します（例：9:00出勤 → ${hm(toMs(todayStr(),'09:00')+(settings.workH*60+settings.breakMin)*MIN)}）。`;
+  const tpl = $('s-tpl').value || 'tsuya';
+  const samples = {}; records.forEach(r => Object.entries(r.dur||{}).forEach(([id,m]) => (samples[id] ||= []).push(m)));
+  $('s-tbl').innerHTML = '<tr><th style="text-align:left">作業</th><th>標準（分）</th><th>初期値</th><th>実績の中央値</th></tr>' +
+    TEMPLATES[tpl].phases.filter(p=>p.tasks).map(p => `<tr><td colspan="4" class="l" style="background:#f3f6fb;font-weight:bold;color:#1a3a6e">${p.name}</td></tr>` + p.tasks.map(t => { const s = samples[t.id]; const med = s && s.length>=3 ? median(s) : null; return `<tr><td class="l">${esc(t.name)}</td><td><input class="std-in" type="number" min="0" data-std="${t.id}" value="${std(t)}"></td><td>${t.def}</td><td>${med!=null?Math.round(med)+'分（'+s.length+'件）':'<span class="muted">'+(s?s.length:0)+'件</span>'}</td></tr>`; }).join('')).join('');
+}
+const median = a => { const s=[...a].sort((x,y)=>x-y); const m=Math.floor(s.length/2); return s.length%2?s[m]:(s[m-1]+s[m])/2; };
+$('s-tpl').addEventListener('change', renderSet);
+['s-workh','s-break'].forEach(id => $(id).addEventListener('change', () => { settings.workH = Math.max(0, Number($('s-workh').value)||7.7); settings.breakMin = Math.max(0, Number($('s-break').value)||0); saveAll(); renderSet(); }));
+$('s-tbl').addEventListener('change', e => { const id = e.target.dataset.std; if(id){ settings.std[id] = Math.max(0, Number(e.target.value)||0); saveAll(); } });
+$('btn-learn').addEventListener('click', () => {
+  const tpl = $('s-tpl').value; const samples = {}; records.forEach(r => Object.entries(r.dur||{}).forEach(([id,m]) => (samples[id] ||= []).push(m)));
+  let n=0; allTasks(tpl).forEach(t => { const s = samples[t.id]; if (s && s.length>=3){ settings.std[t.id] = Math.max(1, Math.round(median(s))); n++; } });
+  saveAll(); renderSet(); alert(n ? `${n}項目の標準時間を実績の中央値に更新しました` : '実績が3件以上ある作業がまだありません');
+});
+$('btn-reset').addEventListener('click', () => { if(confirm('この種別の標準時間を初期値に戻しますか？')){ allTasks($('s-tpl').value).forEach(t=>delete settings.std[t.id]); saveAll(); renderSet(); } });
+
+/* ================= 携帯の時計と連動：時計・カウントダウン・お知らせ ================= */
+const REMINDERS = {
+  tsuya: [
+    { ev:'naka', off:-30, msg:'中送り30分前', sub:'中送り前の最終確認（式場・控室）', need:['nakaUmu','あり'] },
+    { ev:'kaishiki', off:-90, msg:'通夜開式 1時間半前', sub:'随時準備・祭壇まわりの確認' },
+    { ev:'kaishiki', off:-60, msg:'通夜開式 1時間前', sub:'宿泊人数・食事・忌中引きの数量確認／寺院控室の準備' },
+    { ev:'kaishiki', off:-30, msg:'通夜開式 30分前', sub:'CD1番・炭付け・キャンドル・白手' },
+    { ev:'kaishiki', off:-15, msg:'通夜開式 15分前', sub:'祭壇最終確認' },
+    { ev:'kaishiki', off:-5, msg:'通夜開式 5分前', sub:'CD2番・蓋閉め・迎え線香' },
+  ],
+  shukkan: [
+    { ev:'kaishiki', off:-60, msg:'葬儀開式 1時間前', sub:'スケジュール説明・寺院打合せの準備' },
+    { ev:'kaishiki', off:-30, msg:'葬儀開式 30分前', sub:'CD1番・炭付け・キャンドル・白手' },
+    { ev:'kaishiki', off:-15, msg:'葬儀開式 15分前', sub:'祭壇最終確認' },
+    { ev:'kaishiki', off:-5, msg:'葬儀開式 5分前', sub:'CD2番・蓋閉め・迎え線香' },
+    { ev:'shukkan', off:-15, msg:'出棺 15分前', sub:'お別れの準備・位牌/遺影の手渡し・霊柩車への誘導' },
+    { ev:'kankotsu', off:-30, msg:'還骨（戻り）30分前', sub:'お清め・おしぼり・火つけ炭つけ・お出迎えの準備' },
+  ]
+};
+let audioCtx = null, wakeLock = null;
+function beep(){
+  try { audioCtx = audioCtx || new (window.AudioContext||window.webkitAudioContext)();
+    [0, 0.35].forEach(d => { const o = audioCtx.createOscillator(), g = audioCtx.createGain(); o.frequency.value = 880; o.connect(g); g.connect(audioCtx.destination); g.gain.setValueAtTime(0.25, audioCtx.currentTime+d); g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime+d+0.3); o.start(audioCtx.currentTime+d); o.stop(audioCtx.currentTime+d+0.3); });
+  } catch(e){}
+}
+function notify(msg, sub){
+  const box = document.createElement('div'); box.innerHTML = '🔔 ' + esc(msg) + '<small>' + esc(sub||'') + '　（タップで閉じる）</small>';
+  box.onclick = () => box.remove(); $('toast').appendChild(box); setTimeout(()=>box.remove(), 5*60000);
+  try { navigator.vibrate && navigator.vibrate([400,150,400,150,400]); } catch(e){}
+  beep();
+  try { if (window.Notification && Notification.permission === 'granted') new Notification(msg, { body: sub||'', tag: msg }); } catch(e){}
+}
+function nextEvent(a){
+  const now = Date.now(); const list = [];
+  TEMPLATES[a.tpl].events.forEach(e => {
+    if (e.num || e.options || e.key==='start') return;
+    if (e.showIf && a.ev[e.showIf[0]] !== e.showIf[1]) return;
+    const t = evTime(a, e.key); if (t && t > now) list.push({ label:e.label, t });
+  });
+  const tj = teijiOf(a); if (tj > now) list.push({ label:'規定終了', t:tj });
+  return list.sort((x,y)=>x.t-y.t)[0];
+}
+function fmtLeft(ms){ const m = Math.round(ms/MIN); return m>=60 ? Math.floor(m/60)+'時間'+(m%60)+'分' : m+'分'; }
+function tickClock(){
+  const d = new Date(); $('clk').textContent = pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds());
+  if (!active){ $('clk-next').innerHTML = '<span>施行を開始すると次の予定を表示</span>'; return; }
+  const nx = nextEvent(active);
+  $('clk-next').innerHTML = nx ? esc(nx.label)+'（'+hm(nx.t)+'）まで<br><b>あと '+fmtLeft(nx.t-Date.now())+'</b>' : '本日の予定はすべて過ぎました';
+}
+function checkReminders(){
+  if (!active || !settings.alarmOn) return;
+  const now = Date.now(); active.fired = active.fired || {};
+  (REMINDERS[active.tpl]||[]).forEach(r => {
+    if (r.need && active.ev[r.need[0]] !== r.need[1]) return;
+    const t0 = evTime(active, r.ev); if (!t0) return; const t = t0 + r.off*MIN;
+    const key = r.ev + r.off + '@' + active.ev[r.ev];
+    if (now >= t && now < t + 10*MIN && !active.fired[key]){ active.fired[key] = now; saveAll(); notify(r.msg+'（'+hm(t0)+'）', r.sub); }
+  });
+  const tj = teijiOf(active), k2 = 'teiji-30@' + tj;
+  if (now >= tj - 30*MIN && now < tj && !active.fired[k2]){ active.fired[k2] = now; saveAll();
+    const d = durations(active); const pred = simulate(active, d.pace, true);
+    const ot = Math.max(0, pred.end - tj);
+    notify('規定終了まであと30分', ot>0 ? 'このペースだと約'+Math.round(ot/MIN)+'分の残業見込み（予想退勤 '+hm(pred.end)+'）' : '定時で終われる見込みです'); }
+}
+function checkOtJump(ot){
+  if (!active || !settings.alarmOn) return;
+  const last = active.lastOtAlert ?? null;
+  if (last === null){ active.lastOtAlert = ot; saveAll(); return; }
+  if (ot - last >= 15*MIN){ active.lastOtAlert = ot; saveAll(); notify('予想残業が '+(ot/3600000).toFixed(1)+'時間 に増えました', '遅れている作業がないか確認してください'); }
+  else if (ot < last){ active.lastOtAlert = ot; saveAll(); }
+}
+function syncAlarmButtons(){
+  $('btn-alarm').textContent = settings.alarmOn ? '🔔 時間のお知らせ：ON（タップでOFF）' : '🔔 時間のお知らせを有効にする';
+  $('btn-wake').textContent = '📱 画面を消さない：' + (wakeLock ? 'ON' : 'OFF');
+}
+$('btn-alarm').addEventListener('click', async () => {
+  settings.alarmOn = !settings.alarmOn; saveAll();
+  if (settings.alarmOn){
+    beep();
+    try { if (window.Notification && Notification.permission === 'default') await Notification.requestPermission(); } catch(e){}
+    const ok = window.Notification && Notification.permission === 'granted';
+    $('alarm-note').textContent = ok ? 'お知らせON：時間になると音・振動・通知でお知らせします。' : 'お知らせON：この画面を開いている間、音と振動でお知らせします（通知はこの環境では使えません）。';
+  }
+  syncAlarmButtons();
+});
+$('btn-wake').addEventListener('click', async () => {
+  try {
+    if (wakeLock){ await wakeLock.release(); wakeLock = null; }
+    else if ('wakeLock' in navigator){ wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; syncAlarmButtons(); }); }
+    else alert('この端末・ブラウザでは使えません。携帯の設定で画面の自動ロック時間を長くしてください。');
+  } catch(e){ alert('画面を消さない設定ができませんでした'); }
+  syncAlarmButtons();
+});
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible'){ tickClock(); checkReminders(); if (active && !$('tab-today').classList.contains('hide') && $('setup').classList.contains('hide')) renderLive(); } });
+setInterval(tickClock, 1000);
+setInterval(checkReminders, 15000);
+
+/* ================= タブ ================= */
+document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on', x===b));
+  ['today','hist','set'].forEach(k => $('tab-'+k).classList.toggle('hide', k!==b.dataset.tab));
+  if (b.dataset.tab==='hist') renderHist(); if (b.dataset.tab==='set') renderSet(); if (b.dataset.tab==='today') renderToday();
+}));
+fillTplSelect($('f-tpl')); fillTplSelect($('s-tpl'));
+renderToday(); tickClock(); checkReminders();
+</script>
+<script>if("serviceWorker" in navigator && location.protocol==="https:"){navigator.serviceWorker.register("sw.js");}</script>
+</body>
+</html>
