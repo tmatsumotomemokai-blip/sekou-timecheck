@@ -83,6 +83,15 @@
   .phbar .tr i { position:absolute; left:0; top:0; height:100%; border-radius:3px; }
   .phbar .tr .sd { background:#b7c6e0; } .phbar .tr .ac { background:#43a047; opacity:.85; } .phbar .tr .ac.slow { background:#e57373; }
   .phbar .v { font-size:12.5px; text-align:right; }
+  .modal { position:fixed; inset:0; background:rgba(20,30,50,.55); z-index:60; display:flex; align-items:flex-start; justify-content:center; padding:20px 10px; overflow-y:auto; }
+  .modal .box { background:#fff; border-radius:14px; padding:14px 16px; width:100%; max-width:560px; }
+  .modal h2 { margin:0 0 6px; font-size:17px; color:var(--navy); }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; }
+  .chip { border:1.5px solid #b9c4d6; background:#fff; border-radius:18px; padding:6px 12px; font-size:14px; cursor:pointer; font-family:inherit; }
+  .chip.on { background:var(--navy); color:#fff; border-color:var(--navy); }
+  textarea { font-family:inherit; font-size:15px; width:100%; min-height:80px; padding:8px; border:1px solid #b9c4d6; border-radius:8px; }
+  .reason { background:#f3f6fb; border:1px solid var(--line); border-radius:10px; padding:8px 12px; margin:8px 0; font-size:14px; }
+  .reason .tg { display:inline-block; background:#e3e9f3; color:var(--navy); border-radius:10px; padding:1px 8px; margin:2px 4px 2px 0; font-size:12.5px; font-weight:bold; }
   tr.click { cursor:pointer; } tr.click:hover td { background:#f7f9fc; }
   @media (max-width:560px) { .rv-head { grid-template-columns: 1fr 1fr 1fr; } .rv-head b { font-size:18px; } }
   .clock { display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin-top:8px; background:rgba(255,255,255,.08); border-radius:10px; padding:6px 10px; }
@@ -108,6 +117,20 @@
   </nav>
 </header>
 <div id="toast"></div>
+<div id="m-reason" class="modal hide"><div class="box">
+  <h2 id="mr-title">業務終了</h2>
+  <div id="mr-info" class="muted"></div>
+  <div id="mr-otpart">
+    <div style="margin-top:8px;font-weight:bold">残業になった理由（当てはまるものをすべて選択）</div>
+    <div class="chips" id="mr-chips"></div>
+    <label>くわしい理由（どうしても残業になった事情を書いてください）</label>
+    <textarea id="mr-note" placeholder="例：ご遺族との打合せが追加で1時間あり、礼状の作り直しが発生した"></textarea>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <button class="btn b-red" id="mr-save">記録して終了</button>
+    <button class="btn b-sub" id="mr-cancel">戻る</button>
+  </div>
+</div></div>
 <main>
 
 <!-- ===== 今日の施行 ===== -->
@@ -176,6 +199,10 @@
     <h2 style="margin-top:6px">担当者別</h2>
     <div style="overflow-x:auto"><table id="h-staff-tbl"></table></div>
     <p class="muted">「式の時間で決まる分」は標準ペースでも出る残業（通夜開式・還骨などの時間で決まる）。「ペースで増えた分」は作業に標準より時間がかかったことで増えた残業で、指導や段取りの改善で減らせる部分。</p>
+  </div>
+  <div class="card">
+    <h2>残業になった理由（件数の多い順）</h2>
+    <div style="overflow-x:auto"><table id="h-reason-tbl"></table></div>
   </div>
   <div class="card">
     <h2>時間がかかっている作業（標準との差が大きい順）</h2>
@@ -514,16 +541,60 @@ document.querySelectorAll('[data-pt]').forEach(b => b.addEventListener('click', 
   if (!open || last.type !== type) active.pauses.push({ s:Date.now(), type });
   saveAll(); renderLive();
 }));
-$('btn-finish').addEventListener('click', () => {
-  const live = new Set(tasksOf(active).map(t=>t.id)); const n = live.size, done = Object.keys(active.checks).filter(id=>live.has(id)).length;
-  if (!confirm(`業務終了として記録します（チェック ${done}/${n}）。よろしいですか？`)) return;
-  const last = active.pauses[active.pauses.length-1]; if (last && !last.e) last.e = Date.now();
-  const end = Date.now(); const teiji = teijiOf(active);
-  const d = durations(active); const base = simulate(active, 1, false);
-  records.push({ ...active, endAt:end, ot:Math.max(0,end-teiji), baseOt:Math.max(0,base.end-teiji), pace:d.pace, dur:d.dur, done, total:n });
-  const rec = records[records.length-1];
-  active = null; saveAll(); renderToday(); showReview(rec);
+const OT_REASONS = ['ご遺族対応が長引いた','打合せ・内容の変更','追加注文・手配','式の開始が遅い・延長','式場が遠い・移動','業者・納品待ち','他の施行の応援','書類・事務作業','片付け・復元','新人の教育・同行','電話・問い合わせ対応','その他'];
+let reasonTarget = null; // 'finish' または 記録ID（あとから編集）
+function openReason(target){
+  reasonTarget = target;
+  let ot, info, sel = [], note = '';
+  if (target === 'finish'){
+    const live = new Set(tasksOf(active).map(t=>t.id)); const n = live.size, done = Object.keys(active.checks).filter(id=>live.has(id)).length;
+    ot = Math.max(0, Date.now() - teijiOf(active));
+    info = `今の時刻 ${hm(Date.now())}（規定終了 ${hm(teijiOf(active))}）　チェック ${done}/${n}`;
+    $('mr-title').textContent = ot>0 ? `業務終了：残業 ${(ot/3600000).toFixed(1)}時間` : '業務終了';
+    sel = active.otReasons || []; note = active.otNote || '';
+  } else {
+    const r = records.find(x=>x.id===target); if (!r) return;
+    ot = r.ot; info = `${r.date.slice(5).replace('-','/')}　${esc(r.staff)}　退勤 ${hm(r.endAt)}`;
+    $('mr-title').textContent = `残業の理由を編集（残業 ${(ot/3600000).toFixed(1)}時間）`;
+    sel = r.otReasons || []; note = r.otNote || '';
+  }
+  $('mr-info').innerHTML = info + (ot>0 ? '' : '<br>規定終了までに終わったので、理由の入力は不要です。');
+  $('mr-otpart').classList.toggle('hide', !(ot>0));
+  $('mr-chips').innerHTML = OT_REASONS.map(x => `<button type="button" class="chip ${sel.includes(x)?'on':''}" data-rs="${x}">${x}</button>`).join('');
+  $('mr-note').value = note;
+  $('mr-save').textContent = target === 'finish' ? '記録して終了' : '保存';
+  $('m-reason').classList.remove('hide');
+}
+$('mr-chips').addEventListener('click', e => { const c = e.target.closest('.chip'); if (c) c.classList.toggle('on'); });
+$('mr-cancel').addEventListener('click', () => $('m-reason').classList.add('hide'));
+$('mr-save').addEventListener('click', () => {
+  const reasons = [...document.querySelectorAll('#mr-chips .chip.on')].map(c=>c.dataset.rs);
+  const note = $('mr-note').value.trim();
+  const needs = !$('mr-otpart').classList.contains('hide');
+  if (needs && !reasons.length && !note){ alert('残業になった理由を選ぶか、書いてください'); return; }
+  $('m-reason').classList.add('hide');
+  if (reasonTarget === 'finish'){
+    const live = new Set(tasksOf(active).map(t=>t.id)); const n = live.size, done = Object.keys(active.checks).filter(id=>live.has(id)).length;
+    const last = active.pauses[active.pauses.length-1]; if (last && !last.e) last.e = Date.now();
+    const end = Date.now(); const teiji = teijiOf(active);
+    const d = durations(active); const base = simulate(active, 1, false);
+    const ot = Math.max(0,end-teiji);
+    records.push({ ...active, endAt:end, ot, baseOt:Math.max(0,base.end-teiji), pace:d.pace, dur:d.dur, done, total:n, otReasons: ot>0?reasons:[], otNote: ot>0?note:'' });
+    const rec = records[records.length-1];
+    active = null; saveAll(); renderToday(); showReview(rec);
+  } else {
+    const r = records.find(x=>x.id===reasonTarget); if (!r) return;
+    r.otReasons = reasons; r.otNote = note; saveAll(); showReview(r); if (!$('tab-hist').classList.contains('hide')) renderHist();
+  }
 });
+$('btn-finish').addEventListener('click', () => openReason('finish'));
+function reasonHtml(r){
+  if (!(r.ot > 0)) return '';
+  const tg = (r.otReasons||[]).map(x=>`<span class="tg">${esc(x)}</span>`).join('');
+  const body = (tg || r.otNote) ? `${tg}${r.otNote?`<div style="margin-top:4px">${esc(r.otNote)}</div>`:''}` : '<span class="muted">未入力</span>';
+  return `<div class="reason"><b>残業になった理由</b>　<button class="btn b-sub" style="padding:2px 8px;font-size:12px" data-editr="${r.id}">編集</button><div style="margin-top:4px">${body}</div></div>`;
+}
+document.addEventListener('click', e => { const id = e.target.dataset && e.target.dataset.editr; if (id) openReason(id); });
 
 function renderToday(){ if (!active){ $('live').classList.add('hide'); showSetup(false); } else { $('setup').classList.add('hide'); renderLive(); } }
 
@@ -628,6 +699,7 @@ function showReview(r){
       <div><span class="muted">作業ペース</span><b>${r.pace.toFixed(2)}倍</b><span class="muted">待機 ${Math.round(v.wait)}分</span></div>
     </div>
     <div class="rv-msg">${msg}</div>
+    ${reasonHtml(r)}
     <h2>段階ごとの時間（標準 ⇔ 実際）</h2>
     ${v.rows.map(x => `<div class="phbar"><div><div class="nm">${esc(x.name)}</div><div class="tr"><i class="sd" style="width:${x.sd/maxv*100}%"></i><i class="ac ${x.act>x.sd*1.1?'slow':''}" style="width:${x.act/maxv*100}%;height:50%;top:25%"></i></div></div><div class="v">実際 <b>${Math.round(x.act)}分</b> ／ 標準${x.sd}分<br><span class="${x.act-x.sd>=5?'red':(x.sd-x.act>=5?'grn':'')}">${x.act>=x.sd?'＋':'−'}${Math.round(Math.abs(x.act-x.sd))}分</span></div></div>`).join('') || '<p class="muted">チェックの記録がありません</p>'}
     <div class="muted">薄い青＝標準時間　緑／赤＝実際にかかった時間（赤は標準より1割以上多い）</div>
@@ -665,17 +737,22 @@ function renderHist(){
   const tk = {}; const allT = {}; Object.keys(TEMPLATES).forEach(k=>allTasks(k).forEach(t=>allT[t.id]=t));
   R.forEach(r => Object.entries(r.dur||{}).forEach(([id,m]) => { const t = allT[id]; if(!t) return; const o = tk[id] ||= { t, vals:[] }; o.vals.push(m); }));
   const rows = Object.values(tk).map(o => { const avg = o.vals.reduce((s,v)=>s+v,0)/o.vals.length; return { ...o, avg, diff: avg-std(o.t) }; }).filter(o=>o.vals.length>=1).sort((a,b)=>b.diff-a.diff).slice(0,12);
+  const rz = {}; let otN = 0, noR = 0;
+  R.filter(r=>r.ot>0).forEach(r => { otN++; const rs = r.otReasons||[]; if (!rs.length && !r.otNote) noR++; rs.forEach(x => { const o = rz[x] ||= { n:0, ot:0, staff:new Set() }; o.n++; o.ot += r.ot; o.staff.add(r.staff); }); });
+  $('h-reason-tbl').innerHTML = '<tr><th style="text-align:left">理由</th><th>件数</th><th>その日の残業合計</th><th style="text-align:left">担当者</th></tr>' +
+    (Object.keys(rz).length ? Object.entries(rz).sort((a,b)=>b[1].n-a[1].n).map(([k,o]) => `<tr><td class="l">${esc(k)}</td><td>${o.n}</td><td>${H(o.ot).toFixed(1)}h</td><td class="l">${[...o.staff].map(esc).join('、')}</td></tr>`).join('') : '<tr><td colspan="4" class="muted">残業の理由の記録がまだありません</td></tr>')
+    + (noR ? `<tr><td class="l red">理由が未入力</td><td>${noR}</td><td colspan="2" class="muted">施行の記録の行をタップ →「編集」から入力できます</td></tr>` : '');
   $('h-task-tbl').innerHTML = '<tr><th style="text-align:left">作業</th><th>件数</th><th>実績の平均</th><th>標準</th><th>差</th></tr>' +
     (rows.length ? rows.map(o => `<tr><td class="l">${esc(o.t.name)}<br><span class="muted">${o.t.phase.name}</span></td><td>${o.vals.length}</td><td>${o.avg.toFixed(0)}分</td><td>${std(o.t)}分</td><td class="${o.diff>5?'red':(o.diff<0?'grn':'')}">${o.diff>=0?'＋':''}${o.diff.toFixed(0)}分</td></tr>`).join('') : '<tr><td colspan="5" class="muted">記録がまだありません</td></tr>');
-  $('h-rec-tbl').innerHTML = '<tr><th>日付</th><th style="text-align:left">担当・斎場</th><th>種別</th><th>退勤</th><th>残業</th><th>ペース</th><th></th></tr>' +
-    (R.length ? [...R].sort((a,b)=>b.endAt-a.endAt).map(r => `<tr class="click" data-rv="${r.id}"><td>${r.date.slice(5).replace('-','/')}</td><td class="l">${esc(r.staff)}<br><span class="muted">${esc(r.hall)} ${esc(r.family)}</span></td><td>${TEMPLATES[r.tpl].name.replace('（2日葬・1日葬）','')}</td><td>${hm(r.endAt)}</td><td class="${r.ot>0?'red':''}">${H(r.ot).toFixed(1)}h</td><td>${r.pace.toFixed(2)}倍</td><td><button class="btn b-sub" style="padding:3px 8px;font-size:12px" data-del="${r.id}">削除</button></td></tr>`).join('') : '<tr><td colspan="7" class="muted">記録がまだありません</td></tr>');
+  $('h-rec-tbl').innerHTML = '<tr><th>日付</th><th style="text-align:left">担当・斎場</th><th>種別</th><th>退勤</th><th>残業</th><th style="text-align:left">残業の理由</th><th></th></tr>' +
+    (R.length ? [...R].sort((a,b)=>b.endAt-a.endAt).map(r => `<tr class="click" data-rv="${r.id}"><td>${r.date.slice(5).replace('-','/')}</td><td class="l">${esc(r.staff)}<br><span class="muted">${esc(r.hall)} ${esc(r.family)}</span></td><td>${TEMPLATES[r.tpl].name.replace('（2日葬・1日葬）','')}</td><td>${hm(r.endAt)}</td><td class="${r.ot>0?'red':''}">${H(r.ot).toFixed(1)}h</td><td class="l" style="font-size:12.5px;max-width:220px">${r.ot>0 ? ((r.otReasons||[]).join('・') + (r.otNote?'<br><span class="muted">'+esc(r.otNote.length>40?r.otNote.slice(0,40)+'…':r.otNote)+'</span>':'') || '<span class="red">未入力</span>') : '<span class="muted">―</span>'}</td><td><button class="btn b-sub" style="padding:3px 8px;font-size:12px" data-del="${r.id}">削除</button></td></tr>`).join('') : '<tr><td colspan="7" class="muted">記録がまだありません</td></tr>');
 }
 $('h-month').addEventListener('change', renderHist); $('h-staff').addEventListener('change', renderHist);
 $('h-rec-tbl').addEventListener('click', e => { if (!e.target.dataset.del){ const tr = e.target.closest('tr[data-rv]'); if (tr){ const r = records.find(x=>x.id===tr.dataset.rv); if (r) showReview(r); } return; } const id = e.target.dataset.del; if (id && confirm('この記録を削除しますか？')){ records = records.filter(r=>r.id!==id); saveAll(); renderHist(); } });
 function download(name, text, type){ const b = new Blob([text], { type }); const u = URL.createObjectURL(b); const a = document.createElement('a'); a.href=u; a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(u), 1000); }
 $('btn-csv').addEventListener('click', () => {
-  const head = ['日付','担当者','斎場','喪家','種別','出勤','規定終了','実際の退勤','残業(h)','式の時間で決まる残業(h)','ペースで増えた残業(h)','ペース(倍)','チェック数','項目数'];
-  const lines = records.map(r => [r.date, r.staff, r.hall, r.family, TEMPLATES[r.tpl].name, r.ev.start, hm(teijiOf(r)), hm(r.endAt), (r.ot/3600000).toFixed(2), (Math.min(r.baseOt,r.ot)/3600000).toFixed(2), ((r.ot-Math.min(r.baseOt,r.ot))/3600000).toFixed(2), r.pace.toFixed(2), r.done, r.total]);
+  const head = ['日付','担当者','斎場','喪家','種別','出勤','規定終了','実際の退勤','残業(h)','式の時間で決まる残業(h)','ペースで増えた残業(h)','ペース(倍)','チェック数','項目数','残業の理由','くわしい理由'];
+  const lines = records.map(r => [r.date, r.staff, r.hall, r.family, TEMPLATES[r.tpl].name, r.ev.start, hm(teijiOf(r)), hm(r.endAt), (r.ot/3600000).toFixed(2), (Math.min(r.baseOt,r.ot)/3600000).toFixed(2), ((r.ot-Math.min(r.baseOt,r.ot))/3600000).toFixed(2), r.pace.toFixed(2), r.done, r.total, (r.otReasons||[]).join('・'), r.otNote||'']);
   const csv = [head, ...lines].map(row => row.map(v => `"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\r\n');
   download(`施行タイムチェック_${todayStr()}.csv`, '﻿'+csv, 'text/csv');
 });
