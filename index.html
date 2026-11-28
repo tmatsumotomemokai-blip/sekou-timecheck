@@ -175,8 +175,13 @@
     .pred { grid-template-columns: 1fr 1fr; } .pbox .v { font-size:30px; } .pbox .s { font-size:11.5px; }
     .split { grid-template-columns: 1fr 1fr 1fr; gap:6px; } .split div { padding:6px 4px; } .split b { font-size:17px; } .split .muted { font-size:10.5px; }
     .row .btn { padding:10px 14px; }
+    .sum4 b { font-size:18px; } .sum4 div { font-size:12.5px; }
     .task { grid-template-columns: 36px 1fr; row-gap:2px; } .task .tm { grid-column:2; text-align:left; font-size:12px; }
   }
+
+  b.red, td.red, span.red { color:var(--red) !important; } b.grn, td.grn, span.grn { color:var(--grn) !important; }
+  #h-staff-tbl, #h-rec-tbl, #h-reason-tbl, #h-task-tbl { min-width:520px; }
+  #h-staff-tbl th, #h-rec-tbl th { white-space:nowrap; }
 </style>
 </head>
 <body>
@@ -483,6 +488,9 @@ const pad = n => String(n).padStart(2,'0');
 const hm = ms => { const d=new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 const toMs = (date, t) => { if(!t) return null; const [h,m]=t.split(':').map(Number); const d=new Date(date+'T00:00:00'); d.setHours(h,m,0,0); return d.getTime(); };
 const fmtH = ms => (ms/3600000).toFixed(1)+'h';
+const diffOf = r => (r.diff != null ? r.diff : (r.endAt - teijiOf(r)));   // ＋残業／−早く終わった
+const pmH = ms => { const h = ms/3600000; return (h>=0.05?'＋':(h<=-0.05?'−':'±')) + Math.abs(h).toFixed(1) + 'h'; };
+const pmCls = ms => ms >= 3*MIN ? 'red' : (ms <= -3*MIN ? 'grn' : '');
 const sgnH = ms => (ms>=0?'＋':'−')+Math.abs(ms/3600000).toFixed(1)+'h';
 const todayStr = () => { const d=new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
 const esc = s => String(s??'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -631,7 +639,7 @@ function openReason(target){
     $('mr-title').textContent = `残業の理由を編集（残業 ${(ot/3600000).toFixed(1)}時間）`;
     sel = r.otReasons || []; note = r.otNote || '';
   }
-  $('mr-info').innerHTML = info + (ot>0 ? '' : '<br>規定終了までに終わったので、理由の入力は不要です。');
+  $('mr-info').innerHTML = info + (ot>0 ? '' : `<br><b class="grn">規定終了より約${Math.round(((reasonTarget==='finish'?teijiOf(active):teijiOf(records.find(x=>x.id===reasonTarget)))-(reasonTarget==='finish'?Date.now():records.find(x=>x.id===reasonTarget).endAt))/MIN)}分早く終了（残業マイナス）</b>　理由の入力は不要です。`);
   $('mr-otpart').classList.toggle('hide', !(ot>0));
   $('mr-chips').innerHTML = OT_REASONS.map(x => `<button type="button" class="chip ${sel.includes(x)?'on':''}" data-rs="${x}">${x}</button>`).join('');
   $('mr-note').value = note;
@@ -652,7 +660,7 @@ $('mr-save').addEventListener('click', () => {
     const end = Date.now(); const teiji = teijiOf(active);
     const d = durations(active); const base = simulate(active, 1, false);
     const ot = Math.max(0,end-teiji);
-    records.push({ ...active, endAt:end, ot, baseOt:Math.max(0,base.end-teiji), pace:d.pace, dur:d.dur, done, total:n, otReasons: ot>0?reasons:[], otNote: ot>0?note:'' });
+    records.push({ ...active, endAt:end, ot, diff:end-teiji, baseOt:Math.max(0,base.end-teiji), pace:d.pace, dur:d.dur, done, total:n, otReasons: ot>0?reasons:[], otNote: ot>0?note:'' });
     const rec = records[records.length-1];
     active = null; saveAll(); renderToday(); showReview(rec);
   } else {
@@ -685,9 +693,11 @@ function renderLive(){
   $('pv-end').textContent = hm(pred.end);
   $('ps-end').textContent = `規定終了 ${hm(teiji)}（実働${workH(a)}h＋休憩${breakMin(a)}分）`;
   $('pb-end').className = 'pbox ' + (ot>0 ? 'over' : 'ok');
-  $('pv-ot').innerHTML = ot>0 ? `${(ot/3600000).toFixed(1)}<small> 時間</small>` : `0<small> 時間</small>`;
-  $('ps-ot').textContent = ot>0 ? `約${Math.round(ot/MIN)}分の残業見込み` : '定時で終われる見込み';
-  $('pb-ot').className = 'pbox ' + (ot>0 ? 'over' : 'ok');
+  const dif = pred.end - teiji;
+  $('pv-ot').innerHTML = `${dif>=0.05*3600000?'＋':(dif<=-0.05*3600000?'−':'')}${Math.abs(dif/3600000).toFixed(1)}<small> 時間</small>`;
+  $('ps-ot').textContent = dif > 0 ? `約${Math.round(dif/MIN)}分の残業見込み` : (dif < 0 ? `規定終了より約${Math.round(-dif/MIN)}分早く終われる見込み` : '規定終了ちょうどの見込み');
+  $('pb-ot').className = 'pbox ' + (dif>0 ? 'over' : 'ok');
+  $('pb-ot').querySelector('.l').textContent = dif > 0 ? '予想残業' : '予想残業（マイナス＝早く終われる）';
   $('sv-base').textContent = fmtH(baseOt);
   const paceDiff = ot - baseOt;
   $('sv-pace').innerHTML = `<span class="${paceDiff>0.05*3600000?'red':(paceDiff<0?'grn':'')}">${sgnH(paceDiff)}</span>`;
@@ -768,7 +778,7 @@ function showReview(r){
     <div class="muted" style="margin:2px 0 8px">${r.date.slice(5).replace('-','/')}　${TEMPLATES[r.tpl].name}　${esc(r.hall)} ${esc(r.family)}（${esc(r.staff)}）</div>
     <div class="rv-head">
       <div><span class="muted">退勤</span><b>${hm(r.endAt)}</b><span class="muted">規定終了 ${hm(teijiOf(r))}</span></div>
-      <div class="${r.ot>0?'over':''}"><span class="muted">残業</span><b>${(r.ot/3600000).toFixed(1)}h</b><span class="muted">うちペース分 ${(paceOt/3600000).toFixed(1)}h</span></div>
+      <div class="${diffOf(r)>0?'over':''}"><span class="muted">残業（±）</span><b class="${pmCls(diffOf(r))}">${pmH(diffOf(r))}</b><span class="muted">うちペース分 ${(paceOt/3600000).toFixed(1)}h</span></div>
       <div><span class="muted">作業ペース</span><b>${r.pace.toFixed(2)}倍</b><span class="muted">待機 ${Math.round(v.wait)}分</span></div>
     </div>
     <div class="rv-msg">${msg}</div>
@@ -801,11 +811,12 @@ function renderHist(){
   const H = ms => (ms/3600000);
   const sumOt = R.reduce((s,r)=>s+r.ot,0);
   const avgPace = R.length ? R.reduce((s,r)=>s+r.pace,0)/R.length : 0;
-  $('h-sum').innerHTML = `<div>施行数<b>${R.length}</b></div><div>残業合計<b>${H(sumOt).toFixed(1)}h</b></div><div>1施行あたり残業<b>${R.length?H(sumOt/R.length).toFixed(1):'0.0'}h</b></div><div>平均ペース<b>${R.length?avgPace.toFixed(2):'-'}倍</b></div>`;
+  const sumMinus = R.reduce((s,r)=>s+Math.min(0,diffOf(r)),0), net = sumOt + sumMinus;
+  $('h-sum').innerHTML = `<div>施行数<b>${R.length}</b><span class="muted">平均ペース ${R.length?avgPace.toFixed(2):'-'}倍</span></div><div>残業（プラス）<b class="red">＋${H(sumOt).toFixed(1)}h</b></div><div>早く終わった（マイナス）<b class="grn">−${Math.abs(H(sumMinus)).toFixed(1)}h</b></div><div>差し引き<b class="${pmCls(net)}">${pmH(net)}</b><span class="muted">1施行あたり ${R.length?pmH(net/R.length):'±0.0h'}</span></div>`;
   const by = {};
-  R.forEach(r => { const o = by[r.staff] ||= { n:0, ot:0, base:0, pace:0 }; o.n++; o.ot+=r.ot; o.base+=Math.min(r.baseOt, r.ot); o.pace+=r.pace; });
-  $('h-staff-tbl').innerHTML = '<tr><th style="text-align:left">担当者</th><th>施行数</th><th>残業合計</th><th>1施行あたり</th><th>うち式の時間で決まる分</th><th>うちペースで増えた分</th><th>平均ペース</th></tr>' +
-    Object.entries(by).sort((a,b)=>b[1].ot-a[1].ot).map(([s,o]) => `<tr><td class="l">${esc(s)}</td><td>${o.n}</td><td>${H(o.ot).toFixed(1)}h</td><td>${H(o.ot/o.n).toFixed(1)}h</td><td>${H(o.base/o.n).toFixed(1)}h</td><td class="${(o.ot-o.base)/o.n>0.5*3600000?'red':''}">${H((o.ot-o.base)/o.n).toFixed(1)}h</td><td class="${o.pace/o.n>1.15?'red':(o.pace/o.n<0.95?'grn':'')}">${(o.pace/o.n).toFixed(2)}倍</td></tr>`).join('') ;
+  R.forEach(r => { const o = by[r.staff] ||= { n:0, ot:0, base:0, pace:0, net:0 }; o.n++; o.ot+=r.ot; o.net+=diffOf(r); o.base+=Math.min(r.baseOt, r.ot); o.pace+=r.pace; });
+  $('h-staff-tbl').innerHTML = '<tr><th style="text-align:left">担当者</th><th>施行数</th><th>残業合計</th><th>差し引き（±）</th><th>1施行あたり</th><th>うち式の時間で決まる分</th><th>うちペースで増えた分</th><th>平均ペース</th></tr>' +
+    Object.entries(by).sort((a,b)=>b[1].ot-a[1].ot).map(([s,o]) => `<tr><td class="l">${esc(s)}</td><td>${o.n}</td><td>${H(o.ot).toFixed(1)}h</td><td class="${pmCls(o.net)}">${pmH(o.net)}</td><td>${H(o.ot/o.n).toFixed(1)}h</td><td>${H(o.base/o.n).toFixed(1)}h</td><td class="${(o.ot-o.base)/o.n>0.5*3600000?'red':''}">${H((o.ot-o.base)/o.n).toFixed(1)}h</td><td class="${o.pace/o.n>1.15?'red':(o.pace/o.n<0.95?'grn':'')}">${(o.pace/o.n).toFixed(2)}倍</td></tr>`).join('') ;
   // 作業別
   const tk = {}; const allT = {}; Object.keys(TEMPLATES).forEach(k=>allTasks(k).forEach(t=>allT[t.id]=t));
   R.forEach(r => Object.entries(r.dur||{}).forEach(([id,m]) => { const t = allT[id]; if(!t) return; const o = tk[id] ||= { t, vals:[] }; o.vals.push(m); }));
@@ -817,15 +828,15 @@ function renderHist(){
     + (noR ? `<tr><td class="l red">理由が未入力</td><td>${noR}</td><td colspan="2" class="muted">施行の記録の行をタップ →「編集」から入力できます</td></tr>` : '');
   $('h-task-tbl').innerHTML = '<tr><th style="text-align:left">作業</th><th>件数</th><th>実績の平均</th><th>標準</th><th>差</th></tr>' +
     (rows.length ? rows.map(o => `<tr><td class="l">${esc(o.t.name)}<br><span class="muted">${o.t.phase.name}</span></td><td>${o.vals.length}</td><td>${o.avg.toFixed(0)}分</td><td>${std(o.t)}分</td><td class="${o.diff>5?'red':(o.diff<0?'grn':'')}">${o.diff>=0?'＋':''}${o.diff.toFixed(0)}分</td></tr>`).join('') : '<tr><td colspan="5" class="muted">記録がまだありません</td></tr>');
-  $('h-rec-tbl').innerHTML = '<tr><th>日付</th><th style="text-align:left">担当・斎場</th><th>種別</th><th>退勤</th><th>残業</th><th style="text-align:left">残業の理由</th><th></th></tr>' +
-    (R.length ? [...R].sort((a,b)=>b.endAt-a.endAt).map(r => `<tr class="click" data-rv="${r.id}"><td>${r.date.slice(5).replace('-','/')}</td><td class="l">${esc(r.staff)}<br><span class="muted">${esc(r.hall)} ${esc(r.family)}</span></td><td>${TEMPLATES[r.tpl].name.replace('（2日葬・1日葬）','')}</td><td>${hm(r.endAt)}</td><td class="${r.ot>0?'red':''}">${H(r.ot).toFixed(1)}h</td><td class="l" style="font-size:12.5px;max-width:220px">${r.ot>0 ? ((r.otReasons||[]).join('・') + (r.otNote?'<br><span class="muted">'+esc(r.otNote.length>40?r.otNote.slice(0,40)+'…':r.otNote)+'</span>':'') || '<span class="red">未入力</span>') : '<span class="muted">―</span>'}</td><td><button class="btn b-sub" style="padding:3px 8px;font-size:12px" data-del="${r.id}">削除</button></td></tr>`).join('') : '<tr><td colspan="7" class="muted">記録がまだありません</td></tr>');
+  $('h-rec-tbl').innerHTML = '<tr><th>日付</th><th style="text-align:left">担当・斎場</th><th>種別</th><th>退勤</th><th>残業（±）</th><th style="text-align:left">残業の理由</th><th></th></tr>' +
+    (R.length ? [...R].sort((a,b)=>b.endAt-a.endAt).map(r => `<tr class="click" data-rv="${r.id}"><td>${r.date.slice(5).replace('-','/')}</td><td class="l">${esc(r.staff)}<br><span class="muted">${esc(r.hall)} ${esc(r.family)}</span></td><td>${TEMPLATES[r.tpl].name.replace('（2日葬・1日葬）','')}</td><td>${hm(r.endAt)}</td><td class="${pmCls(diffOf(r))}" style="font-weight:bold">${pmH(diffOf(r))}</td><td class="l" style="font-size:12.5px;max-width:220px">${r.ot>0 ? ((r.otReasons||[]).join('・') + (r.otNote?'<br><span class="muted">'+esc(r.otNote.length>40?r.otNote.slice(0,40)+'…':r.otNote)+'</span>':'') || '<span class="red">未入力</span>') : '<span class="muted">―</span>'}</td><td><button class="btn b-sub" style="padding:3px 8px;font-size:12px" data-del="${r.id}">削除</button></td></tr>`).join('') : '<tr><td colspan="7" class="muted">記録がまだありません</td></tr>');
 }
 $('h-month').addEventListener('change', renderHist); $('h-staff').addEventListener('change', renderHist);
 $('h-rec-tbl').addEventListener('click', e => { if (!e.target.dataset.del){ const tr = e.target.closest('tr[data-rv]'); if (tr){ const r = records.find(x=>x.id===tr.dataset.rv); if (r) showReview(r); } return; } const id = e.target.dataset.del; if (id && confirm('この記録を削除しますか？')){ records = records.filter(r=>r.id!==id); saveAll(); renderHist(); } });
 function download(name, text, type){ const b = new Blob([text], { type }); const u = URL.createObjectURL(b); const a = document.createElement('a'); a.href=u; a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(u), 1000); }
 $('btn-csv').addEventListener('click', () => {
-  const head = ['日付','担当者','斎場','喪家','種別','出勤','規定終了','実際の退勤','残業(h)','式の時間で決まる残業(h)','ペースで増えた残業(h)','ペース(倍)','チェック数','項目数','残業の理由','くわしい理由'];
-  const lines = records.map(r => [r.date, r.staff, r.hall, r.family, TEMPLATES[r.tpl].name, r.ev.start, hm(teijiOf(r)), hm(r.endAt), (r.ot/3600000).toFixed(2), (Math.min(r.baseOt,r.ot)/3600000).toFixed(2), ((r.ot-Math.min(r.baseOt,r.ot))/3600000).toFixed(2), r.pace.toFixed(2), r.done, r.total, (r.otReasons||[]).join('・'), r.otNote||'']);
+  const head = ['日付','担当者','斎場','喪家','種別','出勤','規定終了','実際の退勤','残業±(h)','残業(h)','式の時間で決まる残業(h)','ペースで増えた残業(h)','ペース(倍)','チェック数','項目数','残業の理由','くわしい理由'];
+  const lines = records.map(r => [r.date, r.staff, r.hall, r.family, TEMPLATES[r.tpl].name, r.ev.start, hm(teijiOf(r)), hm(r.endAt), (diffOf(r)/3600000).toFixed(2), (r.ot/3600000).toFixed(2), (Math.min(r.baseOt,r.ot)/3600000).toFixed(2), ((r.ot-Math.min(r.baseOt,r.ot))/3600000).toFixed(2), r.pace.toFixed(2), r.done, r.total, (r.otReasons||[]).join('・'), r.otNote||'']);
   const csv = [head, ...lines].map(row => row.map(v => `"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\r\n');
   download(`施行タイムチェック_${todayStr()}.csv`, '﻿'+csv, 'text/csv');
 });
