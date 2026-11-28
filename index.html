@@ -103,6 +103,9 @@
   .clock .nx b { font-size:17px; color:#fff; }
   #toast { position:fixed; left:10px; right:10px; top:10px; z-index:50; display:grid; gap:8px; }
   #toast div { background:#fff8e1; border:2px solid #f2a93b; color:#8a5a00; border-radius:12px; padding:12px 14px; font-weight:bold; font-size:16px; box-shadow:0 4px 14px rgba(0,0,0,.25); cursor:pointer; }
+  #toast div.late { background:#fff0ee; border-color:#e0483e; color:#b3261e; animation:shake .5s ease 2; }
+  #toast div.late small { color:#b3261e; }
+  @keyframes shake { 0%,100% { transform:translateX(0); } 25% { transform:translateX(-6px); } 75% { transform:translateX(6px); } }
   #toast div small { display:block; font-weight:normal; font-size:12.5px; color:#8a5a00; }
   .alarmbar { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
   .alarmbar button { font-size:13px; padding:7px 10px; }
@@ -256,7 +259,7 @@
         <button class="btn b-sub" id="btn-alarm">🔔 時間のお知らせを有効にする</button>
         <button class="btn b-sub" id="btn-wake">📱 画面を消さない：OFF</button>
       </div>
-      <div class="muted" id="alarm-note">開式30分前・15分前・5分前などの時間になると、音・振動・通知でお知らせします。</div>
+      <div class="muted" id="alarm-note">開式30分前・15分前・5分前などの時間と、<b>規定終了に間に合わないペースになったとき</b>に、音・振動・通知でお知らせします。</div>
     </div>
     <div id="phases"></div>
   </div>
@@ -476,6 +479,7 @@ const LS = { get(k,d){ try{ const v=localStorage.getItem(k); return v?JSON.parse
 let settings = LS.get('stc_settings', { std:{}, lastStaff:'' });
 if (settings.workH == null) settings.workH = 7.7;      // 1日の規定（実働）時間
 if (settings.breakMin == null) settings.breakMin = 60; // 休憩（分）
+if (settings.alarmOn == null) settings.alarmOn = true;  // 時間のお知らせ（最初からON）
 let active = LS.get('stc_active', null);
 let records = LS.get('stc_records', []);
 const saveAll = () => { LS.set('stc_settings',settings); LS.set('stc_active',active); LS.set('stc_records',records); };
@@ -892,6 +896,19 @@ function beep(){
     [0, 0.35].forEach(d => { const o = audioCtx.createOscillator(), g = audioCtx.createGain(); o.frequency.value = 880; o.connect(g); g.connect(audioCtx.destination); g.gain.setValueAtTime(0.25, audioCtx.currentTime+d); g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime+d+0.3); o.start(audioCtx.currentTime+d); o.stop(audioCtx.currentTime+d+0.3); });
   } catch(e){}
 }
+function alarmStrong(){
+  try { audioCtx = audioCtx || new (window.AudioContext||window.webkitAudioContext)(); if (audioCtx.state === 'suspended') audioCtx.resume();
+    for (let k=0; k<3; k++) [0, 0.18, 0.36].forEach(d => { const t0 = audioCtx.currentTime + k*0.9 + d; const o = audioCtx.createOscillator(), g = audioCtx.createGain(); o.type='square'; o.frequency.value = 1046; o.connect(g); g.connect(audioCtx.destination); g.gain.setValueAtTime(0.2, t0); g.gain.exponentialRampToValueAtTime(0.001, t0+0.15); o.start(t0); o.stop(t0+0.15); });
+  } catch(e){}
+  try { navigator.vibrate && navigator.vibrate([700,200,700,200,700,200,700]); } catch(e){}
+}
+function notifyLate(msg, sub){
+  const box = document.createElement('div'); box.className = 'late';
+  box.innerHTML = '⏰ ' + esc(msg) + '<small>' + esc(sub||'') + '　（タップで閉じる）</small>';
+  box.onclick = () => box.remove(); $('toast').appendChild(box); setTimeout(()=>box.remove(), 10*60000);
+  alarmStrong();
+  try { if (window.Notification && Notification.permission === 'granted') new Notification('⏰ ' + msg, { body: sub||'', tag: 'late', renotify: true, requireInteraction: true }); } catch(e){}
+}
 function notify(msg, sub){
   const box = document.createElement('div'); box.innerHTML = '🔔 ' + esc(msg) + '<small>' + esc(sub||'') + '　（タップで閉じる）</small>';
   box.onclick = () => box.remove(); $('toast').appendChild(box); setTimeout(()=>box.remove(), 5*60000);
@@ -931,7 +948,27 @@ function checkReminders(){
     const ot = Math.max(0, pred.end - tj);
     notify('規定終了まであと30分', ot>0 ? 'このペースだと約'+Math.round(ot/MIN)+'分の残業見込み（予想退勤 '+hm(pred.end)+'）' : '定時で終われる見込みです'); }
 }
-function checkOtJump(ot){
+function checkLate(){
+  if (!active || !settings.alarmOn) return;
+  const now = Date.now(); const tj = teijiOf(active);
+  const d = durations(active); const pred = simulate(active, d.pace, true);
+  const diff = pred.end - tj; const la = active.lateAlarm || (active.lateAlarm = { on:false, last:0, diff:0 });
+  if (diff > 5*MIN){
+    const again = la.on && (now - la.last >= 30*MIN || diff - la.diff >= 15*MIN);
+    if (!la.on || again){
+      la.on = true; la.last = now; la.diff = diff; saveAll();
+      notifyLate(`規定終了（${hm(tj)}）に間に合わないペースです`, `このままだと退勤 ${hm(pred.end)}・約${Math.round(diff/MIN)}分の残業。遅れている作業を確認してください`);
+    }
+  } else if (la.on && diff <= 0){
+    la.on = false; la.diff = diff; saveAll();
+    notify('規定終了に間に合うペースに戻りました', `予想退勤 ${hm(pred.end)}`);
+  }
+  // 規定終了の時刻になってもまだ終わっていない
+  active.fired = active.fired || {}; const k = 'teiji0@' + tj;
+  if (now >= tj && now < tj + 15*MIN && !active.fired[k]){ active.fired[k] = now; saveAll();
+    notifyLate('規定終了の時刻になりました', `予想退勤 ${hm(pred.end)}（約${Math.max(0,Math.round(diff/MIN))}分の残業見込み）`); }
+}
+function checkOtJump(ot){ return; // 遅れのアラーム（checkLate）にまとめた
   if (!active || !settings.alarmOn) return;
   const last = active.lastOtAlert ?? null;
   if (last === null){ active.lastOtAlert = ot; saveAll(); return; }
@@ -963,6 +1000,7 @@ $('btn-wake').addEventListener('click', async () => {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible'){ tickClock(); checkReminders(); if (active && !$('tab-today').classList.contains('hide') && $('setup').classList.contains('hide')) renderLive(); } });
 setInterval(tickClock, 1000);
 setInterval(checkReminders, 15000);
+setInterval(checkLate, 15000);
 
 /* ================= タブ ================= */
 document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => {
@@ -971,7 +1009,7 @@ document.querySelectorAll('nav button').forEach(b => b.addEventListener('click',
   if (b.dataset.tab==='hist') renderHist(); if (b.dataset.tab==='set') renderSet(); if (b.dataset.tab==='today') renderToday();
 }));
 fillTplSelect($('f-tpl')); fillTplSelect($('s-tpl'));
-renderToday(); tickClock(); checkReminders();
+renderToday(); tickClock(); checkReminders(); setTimeout(checkLate, 3000);
 </script>
 <script>if("serviceWorker" in navigator && location.protocol==="https:"){navigator.serviceWorker.register("sw.js");}</script>
 </body>
