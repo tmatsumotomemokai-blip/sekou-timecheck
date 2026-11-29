@@ -259,7 +259,7 @@
         <button class="btn b-sub" id="btn-alarm">🔔 時間のお知らせを有効にする</button>
         <button class="btn b-sub" id="btn-wake">📱 画面を消さない：OFF</button>
       </div>
-      <div class="muted" id="alarm-note">開式30分前・15分前・5分前などの時間と、<b>規定終了に間に合わないペースになったとき</b>に、音・振動・通知でお知らせします。</div>
+      <div class="muted" id="alarm-note">開式30分前・15分前・5分前などの時間と、<b>規定終了に間に合わないペースになったとき</b>に、<b>音は出さず、バイブ（振動）と画面表示</b>でお知らせします。</div>
     </div>
     <div id="phases"></div>
   </div>
@@ -891,30 +891,22 @@ const REMINDERS = {
   ]
 };
 let audioCtx = null, wakeLock = null;
-function beep(){
-  try { audioCtx = audioCtx || new (window.AudioContext||window.webkitAudioContext)();
-    [0, 0.35].forEach(d => { const o = audioCtx.createOscillator(), g = audioCtx.createGain(); o.frequency.value = 880; o.connect(g); g.connect(audioCtx.destination); g.gain.setValueAtTime(0.25, audioCtx.currentTime+d); g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime+d+0.3); o.start(audioCtx.currentTime+d); o.stop(audioCtx.currentTime+d+0.3); });
-  } catch(e){}
-}
-function alarmStrong(){
-  try { audioCtx = audioCtx || new (window.AudioContext||window.webkitAudioContext)(); if (audioCtx.state === 'suspended') audioCtx.resume();
-    for (let k=0; k<3; k++) [0, 0.18, 0.36].forEach(d => { const t0 = audioCtx.currentTime + k*0.9 + d; const o = audioCtx.createOscillator(), g = audioCtx.createGain(); o.type='square'; o.frequency.value = 1046; o.connect(g); g.connect(audioCtx.destination); g.gain.setValueAtTime(0.2, t0); g.gain.exponentialRampToValueAtTime(0.001, t0+0.15); o.start(t0); o.stop(t0+0.15); });
-  } catch(e){}
-  try { navigator.vibrate && navigator.vibrate([700,200,700,200,700,200,700]); } catch(e){}
-}
+// 施行中は音を出さない：お知らせはすべてバイブ（振動）のみ
+function vibe(p){ try { navigator.vibrate && navigator.vibrate(p); } catch(e){} }
+function beep(){ vibe([400,150,400,150,400]); }
+function alarmStrong(){ vibe([700,200,700,200,700,200,700]); }
 function notifyLate(msg, sub){
   const box = document.createElement('div'); box.className = 'late';
   box.innerHTML = '⏰ ' + esc(msg) + '<small>' + esc(sub||'') + '　（タップで閉じる）</small>';
   box.onclick = () => box.remove(); $('toast').appendChild(box); setTimeout(()=>box.remove(), 10*60000);
   alarmStrong();
-  try { if (window.Notification && Notification.permission === 'granted') new Notification('⏰ ' + msg, { body: sub||'', tag: 'late', renotify: true, requireInteraction: true }); } catch(e){}
+  try { if (window.Notification && Notification.permission === 'granted') new Notification('⏰ ' + msg, { body: sub||'', tag: 'late', renotify: true, requireInteraction: true, silent: true, vibrate: [700,200,700,200,700] }); } catch(e){}
 }
 function notify(msg, sub){
   const box = document.createElement('div'); box.innerHTML = '🔔 ' + esc(msg) + '<small>' + esc(sub||'') + '　（タップで閉じる）</small>';
   box.onclick = () => box.remove(); $('toast').appendChild(box); setTimeout(()=>box.remove(), 5*60000);
-  try { navigator.vibrate && navigator.vibrate([400,150,400,150,400]); } catch(e){}
   beep();
-  try { if (window.Notification && Notification.permission === 'granted') new Notification(msg, { body: sub||'', tag: msg }); } catch(e){}
+  try { if (window.Notification && Notification.permission === 'granted') new Notification(msg, { body: sub||'', tag: msg, silent: true, vibrate: [400,150,400] }); } catch(e){}
 }
 function nextEvent(a){
   const now = Date.now(); const list = [];
@@ -985,7 +977,7 @@ $('btn-alarm').addEventListener('click', async () => {
     beep();
     try { if (window.Notification && Notification.permission === 'default') await Notification.requestPermission(); } catch(e){}
     const ok = window.Notification && Notification.permission === 'granted';
-    $('alarm-note').textContent = ok ? 'お知らせON：時間になると音・振動・通知でお知らせします。' : 'お知らせON：この画面を開いている間、音と振動でお知らせします（通知はこの環境では使えません）。';
+    $('alarm-note').textContent = ok ? 'お知らせON：時間になるとバイブ（振動）と通知でお知らせします（音は出ません）。' : 'お知らせON：この画面を開いている間、バイブ（振動）と画面表示でお知らせします（音は出ません）。';
   }
   syncAlarmButtons();
 });
