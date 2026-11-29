@@ -550,7 +550,7 @@ function durations(a){
 function simulate(a, pace, fromNow){
   const now = Date.now();
   let t = fromNow ? Math.max(now, toMs(a.date,a.ev.start)) : toMs(a.date, a.ev.start);
-  const late = [];
+  const late = [], slacks = [];
   const phs = phasesOf(a);
   for (let i=0; i<phs.length; i++){
     const p = phs[i];
@@ -566,9 +566,11 @@ function simulate(a, pace, fromNow){
     if (!rem.length) continue;
     if (p.anchor){ const an = evTime(a,p.anchor); if (an) t = Math.max(t, an); }
     t += rem.reduce((s,x)=>s+std(x),0) * MIN * pace;
-    if (p.deadline){ const dl = evTime(a,p.deadline); if (dl && t>dl) late.push({ name:p.name, dl:TEMPLATES[a.tpl].events.find(e=>e.key===p.deadline).label, over:t-dl }); }
+    if (p.deadline){ const dl = evTime(a,p.deadline); const lb = TEMPLATES[a.tpl].events.find(e=>e.key===p.deadline).label;
+      if (dl && t>dl) late.push({ name:p.name, dl:lb, over:t-dl });
+      if (dl) slacks.push({ name:p.name, lb, dl, gap:dl-t }); }
   }
-  return { end:t, late };
+  return { end:t, late, slacks };
 }
 
 /* ================= 画面：今日の施行 ================= */
@@ -710,6 +712,9 @@ function renderLive(){
   let w = '';
   pred.late.forEach(l => w += `<div class="warn">⚠ 「${l.name}」の作業が${l.dl}に約${Math.round(l.over/MIN)}分間に合わない見込み</div>`);
   if (d.pace>1.05 && pred.end-atStd.end > 5*MIN) w += `<div class="tip">標準ペースに戻せば、退勤は ${hm(atStd.end)}（約${Math.round((pred.end-atStd.end)/MIN)}分短縮）</div>`;
+  // 次の締め（中送り・開式・還骨）までの余裕：チェックするたびに増える
+  const sl = pred.slacks.find(x => x.dl > Date.now());
+  if (sl && sl.gap >= 0) w = `<div class="tip">⏳ ${esc(sl.lb)}（${hm(sl.dl)}）まで<b>約${Math.round(sl.gap/MIN)}分の余裕</b>（「${esc(sl.name)}」の残り作業を終えた時点）<br><span style="font-size:12px">準備が間に合っている間は、退勤は式の時間で決まるため予想退勤は変わりません。チェックを進めると、この余裕が増えます。</span></div>` + w;
   $('warns').innerHTML = w;
   const lp = a.pauses[a.pauses.length-1]; const paused = lp && !lp.e ? (lp.type||'rest') : null;
   $('pausebox').classList.toggle('hide', !paused);
