@@ -159,6 +159,11 @@
   .task .cb { border-radius:50%; width:30px; height:30px; border:2.5px solid #c3cee0; transition:.15s; }
   .task.on { background:#f6fcf8; }
   .task.on .cb { background:var(--grn); border-color:var(--grn); animation:pop .25s ease; box-shadow:0 2px 6px rgba(31,157,85,.35); }
+  .task.imp { background:#f8fbf9; }
+  .task.imp .cb { background:#a8dcbc; border-color:#a8dcbc; }
+  .task.imp .nm { color:#888; }
+  .task .tm .imp { color:#2a8a55; }
+  .task .tm .ny { color:#c77700; font-weight:bold; }
   @keyframes pop { 0% { transform:scale(.6); } 70% { transform:scale(1.15); } 100% { transform:scale(1); } }
 
   table { border-radius:12px; overflow:hidden; }
@@ -522,10 +527,20 @@ function phasesOf(a){
 }
 function tasksOf(a){ return phasesOf(a).flatMap(p=>p.tasks? p.tasks.map(t=>({...t, phase:p})) : []); }
 
+/* 済み・済み扱い：ある作業にチェックしたら、それより上の未チェック作業は「済み扱い」
+   （順番どおりに全部押さなくても、要所要所のチェックで残業が正しく出るように）
+   本当にまだの作業は a.notyet に入れて「済み扱い」から外す */
+function doneInfo(a){
+  const list = tasksOf(a); const ny = a.notyet || {};
+  let maxIdx = -1; list.forEach((t,i)=>{ if (a.checks[t.id]) maxIdx = i; });
+  const done = new Set(), implied = new Set();
+  list.forEach((t,i)=>{ if (a.checks[t.id]) done.add(t.id); else if (i<maxIdx && !ny[t.id]){ done.add(t.id); implied.add(t.id); } });
+  return { done, implied };
+}
 /* 作業ごとの実時間（分）とペース */
 function durations(a){
-  const tasks = Object.fromEntries(tasksOf(a).map(t=>[t.id,t]));
-  const checks = Object.entries(a.checks).map(([id,t])=>({id,t})).sort((x,y)=>x.t-y.t);
+  const list = tasksOf(a); const idx = Object.fromEntries(list.map((t,i)=>[t.id,i])); const ny = a.notyet || {};
+  const checks = Object.entries(a.checks).filter(([id])=>id in idx).map(([id,t])=>({id,t})).sort((x,y)=>x.t-y.t);
   const fixedWins = [];
   // 予定上の固定枠（式・法要・後送り）の時間帯
   let cursor = toMs(a.date, a.ev.start);
@@ -533,17 +548,22 @@ function durations(a){
   const blocks = [...fixedWins, ...a.pauses.map(p=>[p.s, p.e ?? Date.now()])];
   const overlap = (s,e) => blocks.reduce((sum,[bs,be]) => sum + Math.max(0, Math.min(e,be)-Math.max(s,bs)), 0);
   let prev = toMs(a.date, a.ev.start);
-  const out = {}; let sAct=0, sStd=0;
+  const out = {}, est = {}, covered = new Set(); let sAct=0, sStd=0;
   for (const c of checks){
-    const t = tasks[c.id]; if(!t) continue;
+    const i = idx[c.id], t = list[i];
+    // 今回終わった作業 ＝ 押した作業 ＋ それより上でまだ数えていない作業（「まだ」にしたものは除く）
+    const grp = list.slice(0, i+1).filter((x,j)=> !covered.has(x.id) && (j===i || !ny[x.id]));
+    if (!grp.length) continue; // すでに済み扱いだった作業をあとから押した → 時間は次の作業に回す
     let base = prev;
     if (t.phase.anchor){ const an = evTime(a,t.phase.anchor); if (an && an>base && an<=c.t) base = an; }
     const d = Math.max(0, (c.t - base) - overlap(base, c.t));
-    out[c.id] = d/MIN; sAct += d; sStd += std(t)*MIN; prev = Math.max(prev, c.t);
+    const gs = grp.reduce((s,x)=>s+std(x),0);
+    grp.forEach(x => { out[x.id] = d/MIN * (gs ? std(x)/gs : 1/grp.length); covered.add(x.id); if (grp.length>1) est[x.id] = 1; });
+    sAct += d; sStd += gs*MIN; prev = Math.max(prev, c.t);
   }
   let pace = 1;
   if (sStd >= 15*MIN) pace = Math.min(3, Math.max(0.5, sAct/sStd));
-  return { dur: out, pace, sAct, sStd };
+  return { dur: out, est, pace, sAct, sStd };
 }
 
 /* これからの流れをシミュレーション */
@@ -551,18 +571,18 @@ function simulate(a, pace, fromNow){
   const now = Date.now();
   let t = fromNow ? Math.max(now, toMs(a.date,a.ev.start)) : toMs(a.date, a.ev.start);
   const late = [], slacks = [];
-  const phs = phasesOf(a);
+  const phs = phasesOf(a); const dn = doneInfo(a).done;
   for (let i=0; i<phs.length; i++){
     const p = phs[i];
     if (p.fixed){
       const [s,e] = fixedWindow(a,p,t);
       if (fromNow && p.anchor && now >= e) continue;
       // 後送りなど時刻の決まっていない枠：後ろの作業に手を付けていれば終わったものとみなす
-      if (fromNow && !p.anchor && phs.slice(i+1).some(q => q.tasks && q.tasks.some(x => a.checks[x.id]))) continue;
+      if (fromNow && !p.anchor && phs.slice(i+1).some(q => q.tasks && q.tasks.some(x => dn.has(x.id)))) continue;
       t = Math.max(t, e);
       continue;
     }
-    const rem = p.tasks.filter(x => !(fromNow && a.checks[x.id]));
+    const rem = p.tasks.filter(x => !(fromNow && dn.has(x.id)));
     if (!rem.length) continue;
     if (p.anchor){ const an = evTime(a,p.anchor); if (an) t = Math.max(t, an); }
     t += rem.reduce((s,x)=>s+std(x),0) * MIN * pace;
@@ -634,7 +654,7 @@ function openReason(target){
   reasonTarget = target;
   let ot, info, sel = [], note = '';
   if (target === 'finish'){
-    const live = new Set(tasksOf(active).map(t=>t.id)); const n = live.size, done = Object.keys(active.checks).filter(id=>live.has(id)).length;
+    const live = new Set(tasksOf(active).map(t=>t.id)); const n = live.size, done = [...doneInfo(active).done].filter(id=>live.has(id)).length;
     ot = Math.max(0, Date.now() - teijiOf(active));
     info = `今の時刻 ${hm(Date.now())}（規定終了 ${hm(teijiOf(active))}）　チェック ${done}/${n}`;
     $('mr-title').textContent = ot>0 ? `業務終了：残業 ${(ot/3600000).toFixed(1)}時間` : '業務終了';
@@ -661,12 +681,12 @@ $('mr-save').addEventListener('click', () => {
   if (needs && !reasons.length && !note){ alert('残業になった理由を選ぶか、書いてください'); return; }
   $('m-reason').classList.add('hide');
   if (reasonTarget === 'finish'){
-    const live = new Set(tasksOf(active).map(t=>t.id)); const n = live.size, done = Object.keys(active.checks).filter(id=>live.has(id)).length;
+    const live = new Set(tasksOf(active).map(t=>t.id)); const n = live.size, done = [...doneInfo(active).done].filter(id=>live.has(id)).length;
     const last = active.pauses[active.pauses.length-1]; if (last && !last.e) last.e = Date.now();
     const end = Date.now(); const teiji = teijiOf(active);
     const d = durations(active); const base = simulate(active, 1, false);
     const ot = Math.max(0,end-teiji);
-    records.push({ ...active, endAt:end, ot, diff:end-teiji, baseOt:Math.max(0,base.end-teiji), pace:d.pace, dur:d.dur, done, total:n, otReasons: ot>0?reasons:[], otNote: ot>0?note:'' });
+    records.push({ ...active, endAt:end, ot, diff:end-teiji, baseOt:Math.max(0,base.end-teiji), pace:d.pace, dur:Object.fromEntries(Object.entries(d.dur).filter(([id])=>!d.est[id])), durEst:Object.fromEntries(Object.entries(d.dur).filter(([id])=>d.est[id])), done, total:n, otReasons: ot>0?reasons:[], otNote: ot>0?note:'' });
     const rec = records[records.length-1];
     active = null; saveAll(); renderToday(); showReview(rec);
   } else {
@@ -721,23 +741,25 @@ function renderLive(){
   $('pausebox').textContent = '待機中（この時間はペースに含めません）';
   $('btn-wait').textContent = paused==='wait' ? '待機 終了' : '待機 開始';
 
-  const open = LS.get('stc_open', {});
+  const open = LS.get('stc_open', {}); const di = doneInfo(a);
   $("phases").innerHTML = phasesOf(a).map(p => {
     if (p.fixed){
       const [s,e] = p.anchor ? fixedWindow(a,p,0) : [null,null];
       const dur = p.endKey ? (e-s)/MIN : evNum(a,p.durKey);
       return `<div class="phase"><div class="ph-h fixed"><b>⏱ ${p.name}</b><span class="meta">${s?hm(s)+'〜'+hm(e)+'　':''}${Math.round(dur)}分（式・移動の時間）</span></div></div>`;
     }
-    const n = p.tasks.length, dn = p.tasks.filter(t=>a.checks[t.id]).length;
-    const remStd = p.tasks.filter(t=>!a.checks[t.id]).reduce((s,t)=>s+std(t),0);
+    const n = p.tasks.length, dn = p.tasks.filter(t=>di.done.has(t.id)).length;
+    const remStd = p.tasks.filter(t=>!di.done.has(t.id)).reduce((s,t)=>s+std(t),0);
     const isOpen = open[a.tpl+p.id] ?? (dn<n);
     const lim = p.deadline ? `　${TEMPLATES[a.tpl].events.find(e=>e.key===p.deadline).label}（${a.ev[p.deadline]}）まで` : (p.anchor ? `　${TEMPLATES[a.tpl].events.find(e=>e.key===p.anchor).label}（${a.ev[p.anchor]}）から` : '');
     return `<div class="phase"><div class="ph-h ${dn===n?'done':''}" data-ph="${a.tpl+p.id}"><b>${dn===n?'✔ ':''}${p.name}<span class="muted" style="font-weight:normal">${lim}</span></b><span class="meta">${dn}/${n}　残り約${Math.round(remStd*d.pace)}分 ${isOpen?'▲':'▼'}</span><div class="pg"><i style="width:${n?dn/n*100:0}%"></i></div></div>`
       + (isOpen ? p.tasks.map(t => {
-          const on = !!a.checks[t.id]; const act = d.dur[t.id];
-          let tm = `標準${std(t)}分`;
-          if (on){ const r = act/std(t); tm = `${hm(a.checks[t.id])}　<span class="${r>1.5?'slow':(r<0.8?'fast':'')}">${Math.round(act)}分</span>／標準${std(t)}分`; }
-          return `<div class="task ${on?'on':''}" data-t="${t.id}"><div class="cb">${on?'✓':''}</div><div class="nm">${esc(t.name)}</div><div class="tm">${tm}</div></div>`;
+          const on = !!a.checks[t.id], imp = di.implied.has(t.id), ny = !on && !imp && a.notyet && a.notyet[t.id]; const act = d.dur[t.id];
+          let tm = ny ? `<span class="ny">まだ</span>　標準${std(t)}分` : `標準${std(t)}分`;
+          if (imp) tm = `<span class="imp">済み扱い</span>${act!=null?`　約${Math.round(act)}分`:''}／標準${std(t)}分`;
+          if (on && d.est[t.id]) tm = `${hm(a.checks[t.id])}　約${Math.round(act)}分／標準${std(t)}分`;
+          else if (on){ const r = act/std(t); tm = `${hm(a.checks[t.id])}　<span class="${r>1.5?'slow':(r<0.8?'fast':'')}">${Math.round(act)}分</span>／標準${std(t)}分`; }
+          return `<div class="task ${on?'on':(imp?'imp':'')}" data-t="${t.id}"><div class="cb">${on||imp?'✓':''}</div><div class="nm">${esc(t.name)}</div><div class="tm">${tm}</div></div>`;
         }).join('') : '') + `</div>`;
   }).join('');
 }
@@ -746,7 +768,10 @@ $('phases').addEventListener('click', e => {
   if (h){ const open = LS.get('stc_open', {}); const k=h.dataset.ph; const cur = h.nextElementSibling && h.nextElementSibling.classList.contains('task'); open[k] = !cur; LS.set('stc_open', open); renderLive(); return; }
   const t = e.target.closest('.task'); if (!t || !active) return;
   const id = t.dataset.t;
-  if (active.checks[id]) delete active.checks[id]; else active.checks[id] = Date.now();
+  // 済み扱いの作業をタップ →「まだ」にする／未チェックをタップ → チェック／チェック済みをタップ → 取り消し
+  if (active.checks[id]) delete active.checks[id];
+  else if (doneInfo(active).implied.has(id)) (active.notyet ||= {})[id] = 1;
+  else { active.checks[id] = Date.now(); if (active.notyet) delete active.notyet[id]; }
   saveAll(); renderLive();
 });
 setInterval(() => { if (active && !$('tab-today').classList.contains('hide') && $('setup').classList.contains('hide')) renderLive(); }, 30000);
@@ -754,7 +779,7 @@ setInterval(() => { if (active && !$('tab-today').classList.contains('hide') && 
 
 /* ================= 1日の振り返り（どこに時間がかかったか） ================= */
 function reviewData(r){
-  const phs = phasesOf(r); const dur = r.dur || {};
+  const phs = phasesOf(r); const dur = { ...(r.dur || {}), ...(r.durEst || {}) };
   const rows = []; const tasks = [];
   phs.forEach(p => {
     if (!p.tasks) return;
@@ -766,7 +791,7 @@ function reviewData(r){
   const slow = tasks.filter(x=>x.act-x.sd>=3).sort((a,b)=>(b.act-b.sd)-(a.act-a.sd)).slice(0,5);
   const fast = tasks.filter(x=>x.sd-x.act>=3).sort((a,b)=>(b.sd-b.act)-(a.sd-a.act)).slice(0,3);
   const live = new Set(tasksOf(r).map(t=>t.id));
-  const undone = tasksOf(r).filter(t=>!r.checks[t.id]);
+  const rdn = doneInfo({ ...r, checks:r.checks||{} }).done; const undone = tasksOf(r).filter(t=>!rdn.has(t.id));
   return { rows, slow, fast, wait, undone, totalAct: rows.reduce((s,x)=>s+x.act,0), totalStd: rows.reduce((s,x)=>s+x.sd,0) };
 }
 function showReview(r){
