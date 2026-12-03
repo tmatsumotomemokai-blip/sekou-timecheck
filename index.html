@@ -261,10 +261,10 @@
         <button class="btn b-sub" id="btn-cancel" style="margin-left:auto">取り消し</button>
       </div>
       <div class="alarmbar">
-        <button class="btn b-sub" id="btn-alarm">🔔 時間のお知らせを有効にする</button>
+        <button class="btn b-sub" id="btn-alarm" style="display:none">🔔 時間のお知らせを有効にする</button>
         <button class="btn b-sub" id="btn-wake">📱 画面を消さない：OFF</button>
       </div>
-      <div class="muted" id="alarm-note">開式30分前・15分前・5分前などの時間と、<b>規定終了に間に合わないペースになったとき</b>に、<b>音は出さず、バイブ（振動）と画面表示</b>でお知らせします。</div>
+      <div class="muted" id="alarm-note" style="display:none"></div>
     </div>
     <div id="phases"></div>
   </div>
@@ -484,7 +484,7 @@ const LS = { get(k,d){ try{ const v=localStorage.getItem(k); return v?JSON.parse
 let settings = LS.get('stc_settings', { std:{}, lastStaff:'' });
 if (settings.workH == null) settings.workH = 7.7;      // 1日の規定（実働）時間
 if (settings.breakMin == null) settings.breakMin = 60; // 休憩（分）
-if (settings.alarmOn == null) settings.alarmOn = true;  // 時間のお知らせ（最初からON）
+settings.alarmOn = false;  // 2026-12-03 現場要望：アラーム・お知らせ（バイブ・通知）はすべて止める
 let active = LS.get('stc_active', null);
 let records = LS.get('stc_records', []);
 const saveAll = () => { LS.set('stc_settings',settings); LS.set('stc_active',active); LS.set('stc_records',records); };
@@ -922,17 +922,17 @@ const REMINDERS = {
 };
 let audioCtx = null, wakeLock = null;
 // 施行中は音を出さない：お知らせはすべてバイブ（振動）のみ
-function vibe(p){ try { navigator.vibrate && navigator.vibrate(p); } catch(e){} }
+function vibe(p){ return; try { navigator.vibrate && navigator.vibrate(p); } catch(e){} }
 function beep(){ vibe([400,150,400,150,400]); }
 function alarmStrong(){ vibe([700,200,700,200,700,200,700]); }
-function notifyLate(msg, sub){
+function notifyLate(msg, sub){ return; // アラーム停止
   const box = document.createElement('div'); box.className = 'late';
   box.innerHTML = '⏰ ' + esc(msg) + '<small>' + esc(sub||'') + '　（タップで閉じる）</small>';
   box.onclick = () => box.remove(); $('toast').appendChild(box); setTimeout(()=>box.remove(), 10*60000);
   alarmStrong();
   try { if (window.Notification && Notification.permission === 'granted') new Notification('⏰ ' + msg, { body: sub||'', tag: 'late', renotify: true, requireInteraction: true, silent: true, vibrate: [700,200,700,200,700] }); } catch(e){}
 }
-function notify(msg, sub){
+function notify(msg, sub){ return; // アラーム停止
   const box = document.createElement('div'); box.innerHTML = '🔔 ' + esc(msg) + '<small>' + esc(sub||'') + '　（タップで閉じる）</small>';
   box.onclick = () => box.remove(); $('toast').appendChild(box); setTimeout(()=>box.remove(), 5*60000);
   beep();
