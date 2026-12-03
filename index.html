@@ -1033,6 +1033,6 @@ document.querySelectorAll('nav button').forEach(b => b.addEventListener('click',
 fillTplSelect($('f-tpl')); fillTplSelect($('s-tpl'));
 renderToday(); tickClock(); checkReminders(); setTimeout(checkLate, 3000);
 </script>
-<script>if("serviceWorker" in navigator && location.protocol==="https:"){navigator.serviceWorker.register("sw.js");}</script>
+<script>if("serviceWorker" in navigator && location.protocol==="https:"){navigator.serviceWorker.register("sw.js").then(function(r){setInterval(function(){r.update();},10*60000);document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")r.update();});});var had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener("controllerchange",function(){if(had)location.reload();had=true;});}</script>
 </body>
 </html>
