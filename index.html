@@ -527,15 +527,13 @@ function phasesOf(a){
 }
 function tasksOf(a){ return phasesOf(a).flatMap(p=>p.tasks? p.tasks.map(t=>({...t, phase:p})) : []); }
 
-/* 済み・済み扱い：ある作業にチェックしたら、それより上の未チェック作業は「済み扱い」
-   （順番どおりに全部押さなくても、要所要所のチェックで残業が正しく出るように）
-   本当にまだの作業は a.notyet に入れて「済み扱い」から外す */
+/* 済み：チェックした作業だけ。飛ばした作業は未チェックのまま（skipped＝あとで押せるよう目印を出す） */
 function doneInfo(a){
-  const list = tasksOf(a); const ny = a.notyet || {};
+  const list = tasksOf(a);
   let maxIdx = -1; list.forEach((t,i)=>{ if (a.checks[t.id]) maxIdx = i; });
-  const done = new Set(), implied = new Set();
-  list.forEach((t,i)=>{ if (a.checks[t.id]) done.add(t.id); else if (i<maxIdx && !ny[t.id]){ done.add(t.id); implied.add(t.id); } });
-  return { done, implied };
+  const done = new Set(), implied = new Set(), skipped = new Set();
+  list.forEach((t,i)=>{ if (a.checks[t.id]) done.add(t.id); else if (i<maxIdx) skipped.add(t.id); });
+  return { done, implied, skipped };
 }
 /* 作業ごとの実時間（分）とペース */
 function durations(a){
@@ -552,8 +550,8 @@ function durations(a){
   for (const c of checks){
     const i = idx[c.id], t = list[i];
     // 今回終わった作業 ＝ 押した作業 ＋ それより上でまだ数えていない作業（「まだ」にしたものは除く）
-    const grp = list.slice(0, i+1).filter((x,j)=> !covered.has(x.id) && (j===i || !ny[x.id]));
-    if (!grp.length) continue; // すでに済み扱いだった作業をあとから押した → 時間は次の作業に回す
+    const grp = covered.has(t.id) ? [] : [t]; // 時間は押した作業だけに付ける（飛ばした作業は自動で済みにしない）
+    if (!grp.length) continue;
     let base = prev;
     if (t.phase.anchor){ const an = evTime(a,t.phase.anchor); if (an && an>base && an<=c.t) base = an; }
     const d = Math.max(0, (c.t - base) - overlap(base, c.t));
@@ -754,9 +752,8 @@ function renderLive(){
     const lim = p.deadline ? `　${TEMPLATES[a.tpl].events.find(e=>e.key===p.deadline).label}（${a.ev[p.deadline]}）まで` : (p.anchor ? `　${TEMPLATES[a.tpl].events.find(e=>e.key===p.anchor).label}（${a.ev[p.anchor]}）から` : '');
     return `<div class="phase"><div class="ph-h ${dn===n?'done':''}" data-ph="${a.tpl+p.id}"><b>${dn===n?'✔ ':''}${p.name}<span class="muted" style="font-weight:normal">${lim}</span></b><span class="meta">${dn}/${n}　残り約${Math.round(remStd*d.pace)}分 ${isOpen?'▲':'▼'}</span><div class="pg"><i style="width:${n?dn/n*100:0}%"></i></div></div>`
       + (isOpen ? p.tasks.map(t => {
-          const on = !!a.checks[t.id], imp = di.implied.has(t.id), ny = !on && !imp && a.notyet && a.notyet[t.id]; const act = d.dur[t.id];
-          let tm = ny ? `<span class="ny">まだ</span>　標準${std(t)}分` : `標準${std(t)}分`;
-          if (imp) tm = `<span class="imp">済み扱い</span>${act!=null?`　約${Math.round(act)}分`:''}／標準${std(t)}分`;
+          const on = !!a.checks[t.id], imp = false, sk = !on && di.skipped.has(t.id); const act = d.dur[t.id];
+          let tm = sk ? `<span class="ny">未チェック</span>　標準${std(t)}分` : `標準${std(t)}分`;
           if (on && d.est[t.id]) tm = `${hm(a.checks[t.id])}　約${Math.round(act)}分／標準${std(t)}分`;
           else if (on){ const r = act/std(t); tm = `${hm(a.checks[t.id])}　<span class="${r>1.5?'slow':(r<0.8?'fast':'')}">${Math.round(act)}分</span>／標準${std(t)}分`; }
           return `<div class="task ${on?'on':(imp?'imp':'')}" data-t="${t.id}"><div class="cb">${on||imp?'✓':''}</div><div class="nm">${esc(t.name)}</div><div class="tm">${tm}</div></div>`;
@@ -768,10 +765,9 @@ $('phases').addEventListener('click', e => {
   if (h){ const open = LS.get('stc_open', {}); const k=h.dataset.ph; const cur = h.nextElementSibling && h.nextElementSibling.classList.contains('task'); open[k] = !cur; LS.set('stc_open', open); renderLive(); return; }
   const t = e.target.closest('.task'); if (!t || !active) return;
   const id = t.dataset.t;
-  // 済み扱いの作業をタップ →「まだ」にする／未チェックをタップ → チェック／チェック済みをタップ → 取り消し
+  // 未チェックをタップ → チェック／チェック済みをタップ → 取り消し
   if (active.checks[id]) delete active.checks[id];
-  else if (doneInfo(active).implied.has(id)) (active.notyet ||= {})[id] = 1;
-  else { active.checks[id] = Date.now(); if (active.notyet) delete active.notyet[id]; }
+  else active.checks[id] = Date.now();
   saveAll(); renderLive();
 });
 setInterval(() => { if (active && !$('tab-today').classList.contains('hide') && $('setup').classList.contains('hide')) renderLive(); }, 30000);
