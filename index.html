@@ -298,11 +298,12 @@
     <h2>施行の記録 <span class="muted" style="font-weight:normal">（行をタップするとその日の振り返り）</span></h2>
     <div style="overflow-x:auto"><table id="h-rec-tbl"></table></div>
     <div class="row" style="margin-top:10px">
+      <button class="btn b-grn" id="btn-send">📤 PCに送る</button>
       <button class="btn b-main" id="btn-csv">Excel用に出力（CSV）</button>
       <button class="btn b-sub" id="btn-json">バックアップ保存</button>
-      <label class="btn b-sub" style="display:inline-block">バックアップ読み込み（他の端末の記録を合算）<input type="file" id="in-json" accept=".json" class="hide"></label>
+      <label class="btn b-sub" style="display:inline-block">バックアップ読み込み（他の端末の記録を合算）<input type="file" id="in-json" accept=".json,.txt,application/json,text/plain" multiple class="hide"></label>
     </div>
-    <p class="muted">記録はこの端末（ブラウザ）に保存されます。複数の担当者の記録をまとめるときは、各端末で「バックアップ保存」→ 管理者の端末で「バックアップ読み込み」をすると合算できます。</p>
+    <p class="muted">記録はこの端末（ブラウザ）に保存されます。複数の担当者の記録をまとめるときは、各端末で「📤 PCに送る」（LINE WORKSなどで送信）→ 管理者のPCで「バックアップ読み込み」をすると合算できます（複数のファイルをまとめて選べます）。</p>
   </div>
 </section>
 
@@ -871,10 +872,35 @@ $('btn-csv').addEventListener('click', () => {
   download(`施行タイムチェック_${todayStr()}.csv`, '﻿'+csv, 'text/csv');
 });
 $('btn-json').addEventListener('click', () => download(`施行タイムチェック_バックアップ_${todayStr()}.json`, JSON.stringify({ records, std:settings.std }), 'application/json'));
-$('in-json').addEventListener('change', e => {
-  const f = e.target.files[0]; if(!f) return;
-  f.text().then(t => { try { const d = JSON.parse(t); const ids = new Set(records.map(r=>r.id)); let n=0; (d.records||[]).forEach(r => { if(!ids.has(r.id)){ records.push(r); n++; } }); saveAll(); renderHist(); alert(`${n}件の記録を追加しました`); } catch(err){ alert('読み込めませんでした'); } });
-  e.target.value='';
+$('in-json').addEventListener('change', async e => {
+  const fs = [...e.target.files]; e.target.value=''; if(!fs.length) return;
+  const ids = new Set(records.map(r=>r.id)); let n=0, ng=[];
+  for (const f of fs) {
+    try { const d = JSON.parse(await f.text()); (d.records||[]).forEach(r => { if(r && r.id && !ids.has(r.id)){ records.push(r); ids.add(r.id); n++; } }); }
+    catch(err){ ng.push(f.name); }
+  }
+  saveAll(); renderHist();
+  alert(`${fs.length - ng.length}個のファイルから ${n}件の記録を追加しました` + (ng.length ? `\n読み込めなかったファイル：${ng.join('、')}` : ''));
+});
+// PCに送る：スマホの共有画面（LINE WORKS など）でバックアップを送る
+$('btn-send').addEventListener('click', async () => {
+  if (!records.length) { alert('送る記録がまだありません'); return; }
+  const who = (settings.lastStaff || '').replace(/[\\/:*?"<>|\s]/g, '') || '担当者';
+  const base = `施行タイムチェック_${who}_${todayStr()}`;
+  const body = JSON.stringify({ records, std:settings.std, from:settings.lastStaff||'', sentAt:Date.now() });
+  const text = `施行タイムチェックの記録（${settings.lastStaff||'担当者'}・${records.length}件）`;
+  // Android は .json を共有できない機種があるため、だめなら .txt で送る（PCではどちらも読み込める）
+  const cands = [new File([body], base + '.json', { type:'application/json' }), new File([body], base + '.txt', { type:'text/plain' })];
+  if (navigator.share && navigator.canShare) {
+    for (const f of cands) {
+      let ok = false; try { ok = navigator.canShare({ files:[f] }); } catch(e){}
+      if (!ok) continue;
+      try { await navigator.share({ files:[f], title:text, text }); return; }
+      catch(err){ if (err && err.name === 'AbortError') return; }
+    }
+  }
+  download(base + '.json', body, 'application/json');
+  alert('この端末では共有画面が使えないため、ファイルを保存しました。保存したファイルをLINE WORKSなどでPCに送ってください。');
 });
 
 /* ================= 画面：設定 ================= */
