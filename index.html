@@ -303,7 +303,7 @@
       <button class="btn b-sub" id="btn-json">バックアップ保存</button>
       <label class="btn b-sub" style="display:inline-block">バックアップ読み込み（他の端末の記録を合算）<input type="file" id="in-json" accept=".json,.txt,application/json,text/plain" multiple class="hide"></label>
     </div>
-    <p class="muted">記録はこの端末（ブラウザ）に保存されます。複数の担当者の記録をまとめるときは、各端末で「📤 PCに送る」（LINE WORKSの「D相談室」に送信）→ 管理者のPCで「バックアップ読み込み」をすると合算できます（複数のファイルをまとめて選べます）。</p>
+    <p class="muted">記録はこの端末（ブラウザ）に保存されます。複数の担当者の記録をまとめるときは、各端末で「📤 PCに送る」（LINE WORKSで「松本」の個人トークに送信）→ 管理者のPCで「バックアップ読み込み」をすると合算できます（複数のファイルをまとめて選べます）。</p>
   </div>
 </section>
 
@@ -900,7 +900,7 @@ $('btn-send').addEventListener('click', async () => {
     }
   }
   download(base + '.json', body, 'application/json');
-  alert('この端末では共有画面が使えないため、ファイルを保存しました。保存したファイルをLINE WORKSの「D相談室」に送ってください。');
+  alert('この端末では共有画面が使えないため、ファイルを保存しました。保存したファイルをLINE WORKSで「松本」の個人トークに送ってください。');
 });
 
 /* ================= 画面：設定 ================= */
